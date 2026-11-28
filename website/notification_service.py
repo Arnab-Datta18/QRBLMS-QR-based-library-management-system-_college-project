@@ -1,12 +1,17 @@
 import datetime
 from datetime import timedelta
 import json
+import os
 import urllib.request
 import urllib.error
 from sqlalchemy import func
 from models import db, Student, Book, IssueRecord, Notification, DeviceToken
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
+EXPO_PUSH_LARGE_ICON_URL = os.getenv(
+    "EXPO_PUSH_LARGE_ICON_URL",
+    "https://qrblms.pythonanywhere.com/static/images/tcea_large_icon_512.png"
+)
 
 def _format_book_title(title, max_len=26):
     """Formats and truncates book titles cleanly for concise notification alerts."""
@@ -15,11 +20,12 @@ def _format_book_title(title, max_len=26):
     t = str(title).strip()
     return f"{t[:max_len].rstrip()}…" if len(t) > max_len else t
 
-def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tcea-library-alerts", student_ids=None, tokens=None):
+def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tcea-library-alerts", student_ids=None, tokens=None, image_url=EXPO_PUSH_LARGE_ICON_URL):
     """
     Sends native OS push notifications via Expo Push API (https://exp.host/--/api/v2/push/send).
     Supports offline-queueing (ttl=28 days), high-priority native heads-up alerts,
-    sound, channels, batching up to 100 tokens, and auto-deactivation of stale tokens (DeviceNotRegistered).
+    sound, channels, richContent thumbnail/large icon, batching up to 100 tokens,
+    and auto-deactivation of stale tokens (DeviceNotRegistered).
     """
     try:
         resolved_tokens = []
@@ -57,9 +63,11 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
         if channel_id and "channelId" not in payload_data:
             payload_data["channelId"] = channel_id
 
+        resolved_image_url = image_url.strip() if isinstance(image_url, str) and image_url.strip() else None
+
         messages = []
         for tok in resolved_tokens:
-            messages.append({
+            msg = {
                 "to": tok,
                 "title": title or "TCEA Library",
                 "body": body or "",
@@ -69,7 +77,12 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
                 "channelId": channel_id,
                 "badge": 1,
                 "ttl": 2419200  # 28 days for offline queuing in FCM
-            })
+            }
+            if resolved_image_url:
+                msg["richContent"] = {
+                    "image": resolved_image_url
+                }
+            messages.append(msg)
 
         chunk_size = 100
         delivered_count = 0

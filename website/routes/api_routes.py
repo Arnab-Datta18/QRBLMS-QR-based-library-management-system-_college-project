@@ -795,7 +795,9 @@ def api_test_push_notification():
         return jsonify({"status": "error", "message": "Missing student_id"}), 400
 
     student_id = str(student_id).strip()
-    all_devices = DeviceToken.query.filter_by(student_id=student_id).all()
+    all_devices = DeviceToken.query.filter(
+        func.lower(DeviceToken.student_id) == func.lower(student_id)
+    ).all()
     active_devices = [d for d in all_devices if d.is_active]
 
     current_app.logger.info(

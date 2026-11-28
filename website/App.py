@@ -113,6 +113,34 @@ def create_app():
                     db.session.commit()
             except Exception:
                 db.session.rollback()
+
+            # Clean up legacy book title typo in catalog books & stored notifications
+            try:
+                db.session.execute(text("""
+                    UPDATE book
+                    SET title = 'Database management system'
+                    WHERE lower(trim(title)) IN ('data base managment system', 'database managment system')
+                """))
+                db.session.execute(text("""
+                    UPDATE notification
+                    SET body = replace(replace(replace(body,
+                        'Data base managment system', 'Database management system'),
+                        'data base managment system', 'Database management system'),
+                        'managment', 'management')
+                    WHERE lower(body) LIKE '%managment%' OR lower(body) LIKE '%data base managment%'
+                """))
+                db.session.execute(text("""
+                    UPDATE notification
+                    SET meta_json = replace(replace(replace(meta_json,
+                        'Data base managment system', 'Database management system'),
+                        'data base managment system', 'Database management system'),
+                        'managment', 'management')
+                    WHERE meta_json IS NOT NULL
+                      AND (lower(meta_json) LIKE '%managment%' OR lower(meta_json) LIKE '%data base managment%')
+                """))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
         except Exception as e:
             app.logger.warning(f"Database migration notice: {e}")
         finally:
