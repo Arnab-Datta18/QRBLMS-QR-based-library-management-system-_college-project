@@ -26,9 +26,11 @@ export async function setupNotificationChannelsAsync() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('tcea-library-alerts', {
       name: 'TCEA Library Alerts',
+      description: 'Library book issues, returns, renewals, and academic archive updates',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#0B2C4D',
+      enableLights: true,
       sound: 'default',
       enableVibrate: true,
       showBadge: true,
@@ -38,9 +40,11 @@ export async function setupNotificationChannelsAsync() {
 
     await Notifications.setNotificationChannelAsync('tcea-library-urgent', {
       name: 'TCEA Library Urgent',
+      description: 'High-priority due-date reminders, overdue notices, and security alerts',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#9E1B32',
+      enableLights: true,
       sound: 'default',
       enableVibrate: true,
       showBadge: true,

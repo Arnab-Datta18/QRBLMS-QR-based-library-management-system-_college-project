@@ -42,7 +42,8 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#0B2C4D"
+          "color": "#0B2C4D",
+          "defaultChannel": "tcea-library-alerts"
         }
       ]
     ],
