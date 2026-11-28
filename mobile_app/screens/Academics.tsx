@@ -39,7 +39,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
         return;
       }
 
-      const response = await withMinimumDelay(getPyqs(studentId), 2600);
+      const response = await withMinimumDelay(getPyqs(studentId), 2000);
       setPapers(response?.pyqs || []);
     } catch (err: any) {
       console.warn('Academics fetch notice:', err);

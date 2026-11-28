@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, LogBox, Image, Dimensions, StatusBar, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, LogBox, Image, Dimensions, StatusBar, Animated, Easing } from 'react-native';
 import { NavigationContainer, DefaultTheme, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -174,22 +174,65 @@ function MainTabs({ navigation }: any) {
   );
 }
 
-// Prominent, High-Quality QRBLMS Loading Screen
+// Prominent, High-Quality QRBLMS Loading Screen with Rotating Outer Ring
 function LoadingScreen({ fontsLoaded }: { fontsLoaded: boolean }) {
   const { width } = Dimensions.get('window');
   const logoSize = Math.min(width * 0.65, 260);
+
+  const spinAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.timing(spinAnim, {
+        toValue: 1,
+        duration: 4000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    animation.start();
+    return () => {
+      animation.stop();
+    };
+  }, [spinAnim]);
+
+  const spin = spinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   return (
     <View style={loadingStyles.container}>
       <StatusBar barStyle="dark-content" />
       <View style={[loadingStyles.logoWrapper, { width: logoSize, height: logoSize }]}>
+        {/* Rotating outer QR ring */}
+        <Animated.Image
+          source={require('./assets/splash_ring.png')}
+          style={[
+            loadingStyles.logoImage,
+            {
+              width: logoSize,
+              height: logoSize,
+              transform: [{ rotate: spin }],
+            },
+          ]}
+          resizeMode="contain"
+        />
+
+        {/* Stationary central TCEA crest emblem */}
         <Image
-          source={require('./assets/splash_composite.png')}
-          style={{ width: logoSize, height: logoSize }}
+          source={require('./assets/splash_logo.png')}
+          style={[
+            loadingStyles.logoImage,
+            {
+              width: logoSize,
+              height: logoSize,
+            },
+          ]}
           resizeMode="contain"
         />
       </View>
-      <ActivityIndicator size="small" color="#C81E27" style={{ marginTop: 28 }} />
+
       <Text style={[loadingStyles.brandTitle, fontsLoaded && { fontFamily: 'PlusJakartaSans_700Bold' }]}>
         Techno College of Engineering Agartala
       </Text>
@@ -211,14 +254,18 @@ const loadingStyles = StyleSheet.create({
   logoWrapper: {
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
     shadowColor: '#0B2C4D',
     shadowOpacity: 0.12,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  logoImage: {
+    position: 'absolute',
+  },
   brandTitle: {
-    marginTop: 20,
+    marginTop: 32,
     fontSize: 14.5,
     color: '#0B2C4D',
     textAlign: 'center',
@@ -316,7 +363,7 @@ export default function App() {
         } catch (e) {
           console.warn('Error hiding native splash:', e);
         }
-        await new Promise(resolve => setTimeout(resolve, 1400));
+        await new Promise(resolve => setTimeout(resolve, 2000));
         if (isMounted) {
           setAppReady(true);
         }

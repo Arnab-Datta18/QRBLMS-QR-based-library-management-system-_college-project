@@ -107,7 +107,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
       }
       const [dashboardRes, historyRes] = await withMinimumDelay(
         Promise.all([getDashboard(studentId), getHistory(studentId)]),
-        2600
+        2000
       );
       setActiveIssues(dashboardRes?.active_issues || []);
       setHistory(historyRes?.history || []);

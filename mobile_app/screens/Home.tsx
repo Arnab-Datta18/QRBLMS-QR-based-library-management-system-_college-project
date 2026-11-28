@@ -122,7 +122,7 @@ export default function Home({ navigation: propNav }: any) {
           getDashboard(studentId),
           getCatalog(studentId)
         ]),
-        2600
+        2000
       );
       
       setData(dashboardRes);

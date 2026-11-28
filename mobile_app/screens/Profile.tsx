@@ -108,7 +108,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         setError('No student identity found. Please log in.');
         return;
       }
-      const res = await withMinimumDelay(getDashboard(studentId), 2600);
+      const res = await withMinimumDelay(getDashboard(studentId), 2000);
       setData(res);
       if (res?.avatar_url || res?.profile_pic_url) {
         const full = getFullImageUrl(res.avatar_url || res.profile_pic_url);

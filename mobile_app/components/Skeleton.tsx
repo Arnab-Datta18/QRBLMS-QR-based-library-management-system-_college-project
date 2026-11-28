@@ -11,7 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
-export const withMinimumDelay = async <T,>(promise: Promise<T>, minMs = 2600): Promise<T> => {
+export const withMinimumDelay = async <T,>(promise: Promise<T>, minMs = 2000): Promise<T> => {
   const start = Date.now();
   try {
     const result = await promise;

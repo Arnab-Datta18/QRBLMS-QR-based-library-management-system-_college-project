@@ -247,7 +247,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
       }
       if (!studentId) setStudentId(activeSid);
 
-      const res = await withMinimumDelay(getNotifications(activeSid), 2600);
+      const res = await withMinimumDelay(getNotifications(activeSid), 2000);
       if (res && res.notifications && Array.isArray(res.notifications)) {
         setNotifications(res.notifications);
       }
