@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING, Any
 from flask_sqlalchemy import SQLAlchemy
 import datetime
 import json
@@ -13,6 +14,19 @@ class Book(db.Model):
     semester = db.Column(db.String(20))
     available = db.Column(db.Integer)
 
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            title: Any = None,
+            author: Any = None,
+            course: Any = None,
+            dept: Any = None,
+            semester: Any = None,
+            available: Any = None,
+        ) -> None:
+            pass
+
 class Student(db.Model):
     id = db.Column(db.String(50), primary_key=True)
     name = db.Column(db.String(100), nullable=False)
@@ -24,6 +38,21 @@ class Student(db.Model):
     phone = db.Column(db.String(20), nullable=True)
     profile_pic_url = db.Column(db.String(200), nullable=True)
 
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            name: Any = None,
+            course: Any = None,
+            dept: Any = None,
+            semester: Any = None,
+            password: Any = None,
+            email: Any = None,
+            phone: Any = None,
+            profile_pic_url: Any = None,
+        ) -> None:
+            pass
+
 class Paper(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     course = db.Column(db.String(50))
@@ -31,6 +60,18 @@ class Paper(db.Model):
     semester = db.Column(db.String(20))
     filename = db.Column(db.String(100))
     year = db.Column(db.String(10), default='2025')
+
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            course: Any = None,
+            dept: Any = None,
+            semester: Any = None,
+            filename: Any = None,
+            year: Any = None,
+        ) -> None:
+            pass
 
 class IssueRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -41,6 +82,20 @@ class IssueRecord(db.Model):
     due_date = db.Column(db.DateTime, nullable=True)
     renewal_count = db.Column(db.Integer, default=0)
     fine_paid = db.Column(db.Integer, default=0)
+
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            book_id: Any = None,
+            student_id: Any = None,
+            action: Any = None,
+            timestamp: Any = None,
+            due_date: Any = None,
+            renewal_count: Any = None,
+            fine_paid: Any = None,
+        ) -> None:
+            pass
 
 class RenewalRequest(db.Model):
     __tablename__ = 'renewal_request'
@@ -55,6 +110,23 @@ class RenewalRequest(db.Model):
     librarian_note = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, index=True)
     resolved_at = db.Column(db.DateTime, nullable=True)
+
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            loan_id: Any = None,
+            student_id: Any = None,
+            book_id: Any = None,
+            requested_days: Any = None,
+            current_due_date: Any = None,
+            proposed_due_date: Any = None,
+            status: Any = None,
+            librarian_note: Any = None,
+            created_at: Any = None,
+            resolved_at: Any = None,
+        ) -> None:
+            pass
 
     def to_dict(self):
         return {
@@ -85,6 +157,23 @@ class Notification(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, index=True)
     dedup_key = db.Column(db.String(120), nullable=True, index=True)
 
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            student_id: Any = None,
+            type: Any = None,
+            title: Any = None,
+            body: Any = None,
+            channel_id: Any = None,
+            meta_json: Any = None,
+            is_read: Any = None,
+            read_at: Any = None,
+            created_at: Any = None,
+            dedup_key: Any = None,
+        ) -> None:
+            pass
+
     def to_dict(self):
         meta = {}
         if self.meta_json:
@@ -110,6 +199,14 @@ class Librarian(db.Model):
     id = db.Column(db.String(50), primary_key=True)
     password = db.Column(db.String(100))
 
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            password: Any = None,
+        ) -> None:
+            pass
+
 class AuditLog(db.Model):
     __tablename__ = 'audit_logs'
     id = db.Column(db.Integer, primary_key=True)
@@ -118,6 +215,18 @@ class AuditLog(db.Model):
     action = db.Column(db.String(100), nullable=False)
     ip_address = db.Column(db.String(50), nullable=True)
     details = db.Column(db.Text, nullable=True)
+
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            timestamp: Any = None,
+            user_id: Any = None,
+            action: Any = None,
+            ip_address: Any = None,
+            details: Any = None,
+        ) -> None:
+            pass
 
 class DeviceToken(db.Model):
     __tablename__ = 'device_token'
@@ -128,6 +237,19 @@ class DeviceToken(db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+    if TYPE_CHECKING:
+        def __init__(
+            self,
+            id: Any = None,
+            student_id: Any = None,
+            token: Any = None,
+            platform: Any = None,
+            is_active: Any = None,
+            created_at: Any = None,
+            updated_at: Any = None,
+        ) -> None:
+            pass
 
     def to_dict(self):
         return {
