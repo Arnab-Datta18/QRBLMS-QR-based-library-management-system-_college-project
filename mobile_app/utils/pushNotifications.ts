@@ -32,6 +32,8 @@ export async function setupNotificationChannelsAsync() {
       sound: 'default',
       enableVibrate: true,
       showBadge: true,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      bypassDnd: false,
     });
 
     await Notifications.setNotificationChannelAsync('tcea-library-urgent', {
@@ -42,6 +44,8 @@ export async function setupNotificationChannelsAsync() {
       sound: 'default',
       enableVibrate: true,
       showBadge: true,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      bypassDnd: false,
     });
   }
 }

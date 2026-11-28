@@ -726,7 +726,7 @@ def api_register_device():
 
     try:
         now = datetime.datetime.utcnow()
-        device = DeviceToken.query.filter_by(token=token).first()
+        device = DeviceToken.query.filter(func.lower(DeviceToken.token) == func.lower(token)).first()
         if device:
             device.student_id = student_id
             device.platform = platform or 'android'
@@ -804,7 +804,7 @@ def api_test_push_notification():
 
     result = send_expo_push(
         student_id=student_id,
-        title="TCEA Library Connected",
+        title="🔔 TCEA Library Connected",
         body="Active — Due notices and library alerts are connected.",
         data={"screen": "Notifications", "route": "Notifications"},
         channel_id="tcea-library-alerts"

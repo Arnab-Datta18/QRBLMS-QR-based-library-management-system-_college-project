@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, LogBox } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, LogBox, Image, Dimensions, StatusBar, ActivityIndicator } from 'react-native';
 import { NavigationContainer, DefaultTheme, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -25,7 +25,7 @@ import Academics from './screens/Academics';
 import Borrowed from './screens/Borrowed';
 import Profile from './screens/Profile';
 import NotificationsScreen from './screens/Notifications';
-import { clearTokens, getStudentId } from './api/auth';
+import { clearTokens, getStudentId, getSavedStudentId } from './api/auth';
 import {
   setupNotificationChannelsAsync,
   registerForPushNotificationsAsync,
@@ -174,8 +174,68 @@ function MainTabs({ navigation }: any) {
   );
 }
 
+// Prominent, High-Quality QRBLMS Loading Screen
+function LoadingScreen({ fontsLoaded }: { fontsLoaded: boolean }) {
+  const { width } = Dimensions.get('window');
+  const logoSize = Math.min(width * 0.65, 260);
+
+  return (
+    <View style={loadingStyles.container}>
+      <StatusBar barStyle="dark-content" />
+      <View style={[loadingStyles.logoWrapper, { width: logoSize, height: logoSize }]}>
+        <Image
+          source={require('./assets/splash_composite.png')}
+          style={{ width: logoSize, height: logoSize }}
+          resizeMode="contain"
+        />
+      </View>
+      <ActivityIndicator size="small" color="#C81E27" style={{ marginTop: 28 }} />
+      <Text style={[loadingStyles.brandTitle, fontsLoaded && { fontFamily: 'PlusJakartaSans_700Bold' }]}>
+        Techno College of Engineering Agartala
+      </Text>
+      <Text style={[loadingStyles.brandSub, fontsLoaded && { fontFamily: 'PlusJakartaSans_500Medium' }]}>
+        QR-Based Library Management System
+      </Text>
+    </View>
+  );
+}
+
+const loadingStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  logoWrapper: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#0B2C4D',
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  brandTitle: {
+    marginTop: 20,
+    fontSize: 14.5,
+    color: '#0B2C4D',
+    textAlign: 'center',
+    letterSpacing: 0.2,
+    fontWeight: '700',
+  },
+  brandSub: {
+    marginTop: 5,
+    fontSize: 12,
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+});
+
 export default function App() {
   const navigationRef = useNavigationContainerRef();
+  const [appReady, setAppReady] = useState(false);
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_500Medium,
@@ -215,8 +275,14 @@ export default function App() {
       console.warn('Notification channel setup error:', err);
     });
 
-    // 2. Re-sync push token if user already has an active session
-    getStudentId().then(studentId => {
+    // 2. Re-sync push token if user already has an active or saved session
+    const resolveSavedStudentId = async () => {
+      const id = await getStudentId();
+      if (id) return id;
+      return await getSavedStudentId();
+    };
+
+    resolveSavedStudentId().then(studentId => {
       if (studentId) {
         registerForPushNotificationsAsync(studentId).catch(err => {
           console.warn('Push notification re-sync error:', err);
@@ -243,26 +309,27 @@ export default function App() {
 
   useEffect(() => {
     let isMounted = true;
-    async function hideSplash() {
+    async function prepare() {
       if (fontsLoaded) {
-        await new Promise(resolve => setTimeout(resolve, 3000));
+        try {
+          await SplashScreen.hideAsync().catch(() => {});
+        } catch (e) {
+          console.warn('Error hiding native splash:', e);
+        }
+        await new Promise(resolve => setTimeout(resolve, 1400));
         if (isMounted) {
-          try {
-            await SplashScreen.hideAsync();
-          } catch (e) {
-            console.warn('Error hiding splash screen:', e);
-          }
+          setAppReady(true);
         }
       }
     }
-    hideSplash();
+    prepare();
     return () => {
       isMounted = false;
     };
   }, [fontsLoaded]);
 
-  if (!fontsLoaded) {
-    return null;
+  if (!fontsLoaded || !appReady) {
+    return <LoadingScreen fontsLoaded={fontsLoaded} />;
   }
 
   return (

@@ -91,11 +91,11 @@ def _execute_daily_notifications_core():
             existing = Notification.query.filter_by(student_id=stu_id, dedup_key=dedup_key).first()
             if not existing:
                 if days_until_due == 1:
-                    title = "Book Due Tomorrow"
+                    title = "⏰ Book Due Tomorrow"
                 elif days_until_due == 0:
-                    title = "Book Due Today"
+                    title = "⏰ Book Due Today"
                 else:
-                    title = f"Due in {days_until_due} Days"
+                    title = f"⏰ Due in {days_until_due} Days"
                 body = f"Due {due_date_display} — '{b_title}'. Return or renew at desk."
 
                 create_notification(
@@ -123,7 +123,7 @@ def _execute_daily_notifications_core():
             dedup_key = f"overdue:{stu_id}:{last_issue.id}:{today_str}"
             existing = Notification.query.filter_by(student_id=stu_id, dedup_key=dedup_key).first()
             if not existing:
-                title = f"Book Overdue ({overdue_days}d)"
+                title = f"🚨 Book Overdue ({overdue_days}d)"
                 body = f"Overdue by {overdue_days}d (Fine ₹{pending_fine}) — '{b_title}'. Return to desk."
 
                 create_notification(

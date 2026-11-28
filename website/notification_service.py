@@ -26,10 +26,18 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
         if tokens:
             resolved_tokens = [t for t in tokens if t and (t.startswith("ExponentPushToken[") or t.startswith("ExpoPushToken["))]
         elif student_ids:
-            devices = DeviceToken.query.filter(DeviceToken.student_id.in_(student_ids), DeviceToken.is_active == True).all()
+            s_ids_lower = [str(sid).strip().lower() for sid in student_ids if sid]
+            devices = DeviceToken.query.filter(
+                func.lower(DeviceToken.student_id).in_(s_ids_lower),
+                DeviceToken.is_active == True
+            ).all()
             resolved_tokens = [d.token for d in devices if d.token]
         elif student_id:
-            devices = DeviceToken.query.filter_by(student_id=student_id, is_active=True).all()
+            s_id = str(student_id).strip()
+            devices = DeviceToken.query.filter(
+                func.lower(DeviceToken.student_id) == func.lower(s_id),
+                DeviceToken.is_active == True
+            ).all()
             resolved_tokens = [d.token for d in devices if d.token]
 
         # Deduplicate tokens
@@ -46,6 +54,9 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
             }
 
         payload_data = dict(data) if data else {}
+        if channel_id and "channelId" not in payload_data:
+            payload_data["channelId"] = channel_id
+
         messages = []
         for tok in resolved_tokens:
             messages.append({
@@ -56,6 +67,7 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
                 "sound": "default",
                 "priority": "high",
                 "channelId": channel_id,
+                "badge": 1,
                 "ttl": 2419200  # 28 days for offline queuing in FCM
             })
 
@@ -259,11 +271,11 @@ def sync_student_loan_notifications(student_id):
             dedup_key = f"due_soon:{last_issue.id}:{due_date_str}"
             is_new = Notification.query.filter_by(student_id=student_id, dedup_key=dedup_key).first() is None
             if days_until_due == 1:
-                title = "Book Due Tomorrow"
+                title = "⏰ Book Due Tomorrow"
             elif days_until_due == 0:
-                title = "Book Due Today"
+                title = "⏰ Book Due Today"
             else:
-                title = f"Due in {days_until_due} Days"
+                title = f"⏰ Due in {days_until_due} Days"
             body = f"Due {due_date_display} — '{b_title}'. Return or renew at desk."
             create_notification(
                 student_id=student_id,
@@ -289,7 +301,7 @@ def sync_student_loan_notifications(student_id):
             pending_fine = overdue_days * 5
             dedup_key = f"overdue:{student_id}:{last_issue.id}:{today_str}"
             is_new = Notification.query.filter_by(student_id=student_id, dedup_key=dedup_key).first() is None
-            title = f"Book Overdue ({overdue_days}d)"
+            title = f"🚨 Book Overdue ({overdue_days}d)"
             body = f"Overdue by {overdue_days}d (Fine ₹{pending_fine}) — '{b_title}'. Return to desk."
             create_notification(
                 student_id=student_id,
@@ -319,7 +331,7 @@ def notify_issue_book(student_id, book):
     b_title = _format_book_title(book.title if book else "Book")
     due_date = datetime.datetime.now() + datetime.timedelta(days=14)
     due_date_display = due_date.strftime('%d %b %Y')
-    title = "Book Issued"
+    title = "📚 Book Issued"
     body = f"Due {due_date_display} — '{b_title}' issued at circulation desk."
     notif = create_notification(
         student_id=student_id,
@@ -342,10 +354,11 @@ def notify_return_book(student_id, book, fine_paid=0):
     """Rule 2b & 2c: Digital Return Receipt and Fine Added"""
     b_title = _format_book_title(book.title if book else "Book")
     today_display = datetime.datetime.now().strftime('%d %b %Y')
-    title = "Book Returned"
     if fine_paid > 0:
+        title = "💸 Book Returned"
         body = f"Fine ₹{int(fine_paid)} paid — '{b_title}' returned at desk."
     else:
+        title = "✅ Book Returned"
         body = f"No dues — '{b_title}' returned at circulation desk."
 
     notif_return = create_notification(
@@ -369,7 +382,7 @@ def notify_return_book(student_id, book, fine_paid=0):
         create_notification(
             student_id=student_id,
             notif_type='fine',
-            title="Library Fine Paid",
+            title="💸 Library Fine Paid",
             body=f"Receipt ₹{int(fine_paid)} — Fine settled for '{b_title}'.",
             channel_id='urgent',
             meta={"amount": int(fine_paid), "chipText": f"+ ₹{int(fine_paid)}", "route": "Borrowed"}
@@ -397,7 +410,7 @@ def notify_new_paper(paper):
     count = 0
     chip_text = f"{dept or 'CST'} · Sem {sem or '5'}"
     target_ids = []
-    title = "New PYQ Available"
+    title = "📄 New PYQ Available"
     body = f"{dept or 'CST'} Sem {sem or ''} papers added — Digital Archives."
     for stu in target_students:
         create_notification(
@@ -428,8 +441,9 @@ def notify_new_book(book):
     count = 0
     chip_text = f"{dept or 'CST'} Catalog"
     b_title = _format_book_title(book.title if book else "Book")
-    title = "New Library Arrival"
+    title = "✨ New Library Arrival"
     body = f"New arrival in {dept or 'Library'} — '{b_title}' added to catalog."
+    target_ids = []
     for stu in target_students:
         create_notification(
             student_id=stu.id,
@@ -439,12 +453,22 @@ def notify_new_book(book):
             channel_id='updates',
             meta={"chipText": chip_text, "route": "Borrowed"}
         )
+        target_ids.append(stu.id)
         count += 1
+
+    if target_ids:
+        send_expo_push(
+            student_ids=target_ids,
+            title=title,
+            body=body,
+            data={"screen": "Borrowed", "route": "Borrowed", "bookId": getattr(book, 'id', None)},
+            channel_id="tcea-library-alerts"
+        )
     return count
 
 def notify_password_changed(student_id):
     """Rule 4: Account Security Alert"""
-    title = "Password Updated"
+    title = "🔐 Password Updated"
     body = "Portal password was updated. Contact desk if unauthorized."
     return create_notification(
         student_id=student_id,
@@ -490,7 +514,7 @@ def notify_renewal_approved(student_id, book, requested_days, new_due_date):
     book_title = book.title if book else "Book"
     b_title = _format_book_title(book_title)
     book_id = book.id if book else ""
-    title = "Loan Renewal Approved"
+    title = "🔄 Loan Renewal Approved"
     body = f"Extended +{requested_days}d (Due {due_str}) — '{b_title}'."
     notif = create_notification(
         student_id=student_id,
@@ -521,7 +545,7 @@ def notify_renewal_rejected(student_id, book, reason, current_due_date):
     book_title = book.title if book else "Book"
     b_title = _format_book_title(book_title)
     book_id = book.id if book else ""
-    title = "Renewal Request Declined"
+    title = "⚠️ Renewal Request Declined"
     reason_clean = f" ({reason[:16].rstrip()}…)" if reason and len(reason) > 18 else (f" ({reason})" if reason else "")
     body = f"Due {due_str} — '{b_title}' renewal declined{reason_clean}."
     notif = create_notification(
@@ -564,7 +588,7 @@ def ensure_initial_notifications(student_id):
         # --- TODAY ---
         {
             "type": "due",
-            "title": "Return Due Soon",
+            "title": "⏰ Return Due Soon",
             "body": "Due in 2 days — 'Clean Architecture'. Return or renew.",
             "channel_id": "updates",
             "meta": {"dueDate": (now + datetime.timedelta(days=2)).strftime('%d %b %Y'), "chipText": "Due in 2 days", "route": "Borrowed"},
@@ -573,7 +597,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "paper",
-            "title": "New PYQ Available",
+            "title": "📄 New PYQ Available",
             "body": f"{dept} Sem 5 papers added — Digital Archives.",
             "channel_id": "updates",
             "meta": {"department": dept, "semester": "5th", "chipText": f"{dept} · 5th Semester", "route": "Academics"},
@@ -582,7 +606,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "issued",
-            "title": "Book Issued",
+            "title": "📚 Book Issued",
             "body": "Due 01 Nov 2026 — 'Database System Concepts' issued at desk.",
             "channel_id": "updates",
             "meta": {"dueDate": "01 Nov 2026", "chipText": "01 Nov 2026", "route": "Borrowed"},
@@ -592,7 +616,7 @@ def ensure_initial_notifications(student_id):
         # --- YESTERDAY ---
         {
             "type": "reserve",
-            "title": "Ready for Pickup",
+            "title": "📦 Ready for Pickup",
             "body": "Held for 48h at desk — 'Operating System Concepts'.",
             "channel_id": "updates",
             "meta": {"chipText": "Ready at Desk", "route": "Borrowed"},
@@ -601,7 +625,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "overdue",
-            "title": "Book Overdue (3d)",
+            "title": "🚨 Book Overdue (3d)",
             "body": "Overdue by 3d (Fine ₹15) — 'Compilers'. Return to desk.",
             "channel_id": "urgent",
             "meta": {"amount": 15, "chipText": "Pending fine ₹15", "dueDate": "15 Oct 2026", "route": "Borrowed"},
@@ -610,7 +634,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "renewed",
-            "title": "Loan Renewal Approved",
+            "title": "🔄 Loan Renewal Approved",
             "body": "Extended +14d (Due 02 Nov 2026) — 'AI: A Modern Approach'.",
             "channel_id": "updates",
             "meta": {"dueDate": "02 Nov 2026", "chipText": "02 Nov 2026", "route": "Borrowed"},
@@ -620,7 +644,7 @@ def ensure_initial_notifications(student_id):
         # --- EARLIER ---
         {
             "type": "fine",
-            "title": "Library Fine Paid",
+            "title": "💸 Library Fine Paid",
             "body": "Receipt ₹15 — Fine settled for 'Compilers (CS-1082)'.",
             "channel_id": "urgent",
             "meta": {"amount": 15, "chipText": "+ ₹15", "route": "Borrowed"},
@@ -629,7 +653,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "book",
-            "title": "New Library Arrival",
+            "title": "✨ New Library Arrival",
             "body": f"New in {dept} — 'Cloud Computing' added to catalog.",
             "channel_id": "updates",
             "meta": {"chipText": f"{dept} Catalog", "route": "Borrowed"},
@@ -638,7 +662,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "returned",
-            "title": "Book Returned",
+            "title": "✅ Book Returned",
             "body": "No dues — 'Modern Operating Systems' returned at desk.",
             "channel_id": "updates",
             "meta": {"chipText": "No dues", "returnedDate": (now - datetime.timedelta(days=10)).strftime('%d %b %Y'), "route": "Borrowed"},
@@ -647,7 +671,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "security",
-            "title": "Password Updated",
+            "title": "🔐 Password Updated",
             "body": "Portal password was updated. Contact desk if unauthorized.",
             "channel_id": "urgent",
             "meta": {"chipText": "Security", "route": "Profile"},
@@ -656,7 +680,7 @@ def ensure_initial_notifications(student_id):
         },
         {
             "type": "notice",
-            "title": "Central Library Notice",
+            "title": "📢 Central Library Notice",
             "body": "Reading hall open until 8:00 PM during mid-term exam week.",
             "channel_id": "updates",
             "meta": {"chipText": "Sent to all students"},
