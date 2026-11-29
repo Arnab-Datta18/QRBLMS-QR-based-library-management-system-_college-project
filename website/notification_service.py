@@ -191,12 +191,49 @@ def cleanup_old_notifications():
         print(f"Cleanup error: {e}")
         return 0
 
+def get_ist_now():
+    """Returns current IST (UTC+05:30) naive datetime for consistent institutional dates."""
+    return datetime.datetime.utcnow() + timedelta(hours=5, minutes=30)
+
+def _parse_notification_meta(notif):
+    if not notif or not notif.meta_json:
+        return {}
+    try:
+        parsed = json.loads(notif.meta_json)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+def _is_push_already_sent(notif):
+    return bool(_parse_notification_meta(notif).get("pushSent"))
+
+def _mark_notification_push_sent(notif):
+    if not notif:
+        return
+    meta = _parse_notification_meta(notif)
+    meta["pushSent"] = True
+    notif.meta_json = json.dumps(meta)
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error marking pushSent on notification {notif.id}: {e}")
+
+def find_notification_by_dedup(student_id, dedup_key):
+    if not student_id or not dedup_key:
+        return None
+    s_id = str(student_id).strip()
+    return Notification.query.filter(
+        func.lower(Notification.student_id) == func.lower(s_id),
+        Notification.dedup_key == dedup_key
+    ).first()
+
 def create_notification(student_id, notif_type, title, body, channel_id='updates', meta=None, dedup_key=None, created_at=None, is_read=False):
     """
     Creates a Notification for a student with deduplication support.
     """
     if dedup_key:
-        existing = Notification.query.filter_by(student_id=student_id, dedup_key=dedup_key).first()
+        existing = find_notification_by_dedup(student_id, dedup_key)
         if existing:
             return existing
 
@@ -221,25 +258,37 @@ def create_notification(student_id, notif_type, title, body, channel_id='updates
         return None
     return notif
 
-def sync_student_loan_notifications(student_id):
+def sync_student_loan_notifications(student_id, send_push=False):
     """
-    Rule 1: Inspects active loans for student_id and creates:
+    Rule 1: Keeps in-app loan reminders synced for student_id's feed:
     - 2-day advance due reminders (type: 'due')
-    - 1 high-priority overdue alert per day (type: 'overdue')
+    - 1 overdue summary card per day (type: 'overdue')
+    Remote Expo push dispatch is handled independently by daily_notifications.py cron
+    so background/reconnect pushes never wait for login or biometric unlock and in-app
+    card creation never blocks cron push delivery.
     """
     cleanup_old_notifications()
 
-    student = Student.query.get(student_id)
+    student = Student.query.filter(
+        func.lower(Student.id) == func.lower(str(student_id).strip())
+    ).first() if student_id else None
     if not student:
         return
+    canonical_sid = student.id
 
     issue_counts = db.session.query(
         IssueRecord.book_id, func.count(IssueRecord.id).label('count')
-    ).filter_by(student_id=student_id, action='Issue').group_by(IssueRecord.book_id).subquery()
+    ).filter(
+        func.lower(IssueRecord.student_id) == func.lower(canonical_sid),
+        IssueRecord.action == 'Issue'
+    ).group_by(IssueRecord.book_id).subquery()
 
     return_counts = db.session.query(
         IssueRecord.book_id, func.count(IssueRecord.id).label('count')
-    ).filter_by(student_id=student_id, action='Return').group_by(IssueRecord.book_id).subquery()
+    ).filter(
+        func.lower(IssueRecord.student_id) == func.lower(canonical_sid),
+        IssueRecord.action == 'Return'
+    ).group_by(IssueRecord.book_id).subquery()
 
     active_books_query = db.session.query(
         Book,
@@ -249,12 +298,16 @@ def sync_student_loan_notifications(student_id):
      .outerjoin(return_counts, Book.id == return_counts.c.book_id) \
      .filter(func.coalesce(issue_counts.c.count, 0) > func.coalesce(return_counts.c.count, 0)).all()
 
-    now = datetime.datetime.now()
+    now = get_ist_now()
     today = now.date()
     today_str = today.strftime('%Y-%m-%d')
 
     for b, issues, returns in active_books_query:
-        last_issue = IssueRecord.query.filter_by(student_id=student_id, book_id=b.id, action='Issue').order_by(IssueRecord.timestamp.desc()).first()
+        last_issue = IssueRecord.query.filter(
+            func.lower(IssueRecord.student_id) == func.lower(canonical_sid),
+            IssueRecord.book_id == b.id,
+            IssueRecord.action == 'Issue'
+        ).order_by(IssueRecord.timestamp.desc()).first()
         if not last_issue:
             continue
 
@@ -268,8 +321,7 @@ def sync_student_loan_notifications(student_id):
 
         # Rule A: 2-Day Advance Due Reminder
         if 0 <= days_until_due <= 2:
-            dedup_key = f"due_soon:{last_issue.id}:{due_date_str}"
-            is_new = Notification.query.filter_by(student_id=student_id, dedup_key=dedup_key).first() is None
+            dedup_key = f"due_soon:{last_issue.id}:{due_date_str}:{today_str}"
             if days_until_due == 1:
                 title = "⏰ Book Due Tomorrow"
             elif days_until_due == 0:
@@ -277,34 +329,35 @@ def sync_student_loan_notifications(student_id):
             else:
                 title = f"⏰ Due in {days_until_due} Days"
             body = f"Due {due_date_display} — '{b_title}'. Return or renew at desk."
-            create_notification(
-                student_id=student_id,
+            notif = create_notification(
+                student_id=canonical_sid,
                 notif_type='due',
                 title=title,
                 body=body,
                 channel_id='updates',
-                meta={"dueDate": due_date_display, "chipText": f"Due {due_date_display}", "route": "Borrowed"},
+                meta={"dueDate": due_date_display, "chipText": f"Due {due_date_display}", "route": "Borrowed", "bookId": b.id},
                 dedup_key=dedup_key
             )
-            if is_new:
-                send_expo_push(
-                    student_id=student_id,
+            if send_push and notif and not _is_push_already_sent(notif):
+                push_res = send_expo_push(
+                    student_id=canonical_sid,
                     title=title,
                     body=body,
                     data={"screen": "Borrowed", "route": "Borrowed", "bookId": b.id},
                     channel_id="tcea-library-urgent"
                 )
+                if push_res.get("delivered", 0) > 0:
+                    _mark_notification_push_sent(notif)
 
-        # Rule B: 1 High-Priority Overdue Alert Per Day
+        # Rule B: 1 Overdue Alert Per Day
         if today > due_date_date:
             overdue_days = (today - due_date_date).days
             pending_fine = overdue_days * 5
-            dedup_key = f"overdue:{student_id}:{last_issue.id}:{today_str}"
-            is_new = Notification.query.filter_by(student_id=student_id, dedup_key=dedup_key).first() is None
+            dedup_key = f"overdue:{canonical_sid}:{last_issue.id}:{today_str}"
             title = f"🚨 Book Overdue ({overdue_days}d)"
             body = f"Overdue by {overdue_days}d (Fine ₹{pending_fine}) — '{b_title}'. Return to desk."
-            create_notification(
-                student_id=student_id,
+            notif = create_notification(
+                student_id=canonical_sid,
                 notif_type='overdue',
                 title=title,
                 body=body,
@@ -313,18 +366,21 @@ def sync_student_loan_notifications(student_id):
                     "amount": pending_fine,
                     "dueDate": due_date_display,
                     "chipText": f"Pending fine ₹{pending_fine}",
-                    "route": "Borrowed"
+                    "route": "Borrowed",
+                    "bookId": b.id
                 },
                 dedup_key=dedup_key
             )
-            if is_new:
-                send_expo_push(
-                    student_id=student_id,
+            if send_push and notif and not _is_push_already_sent(notif):
+                push_res = send_expo_push(
+                    student_id=canonical_sid,
                     title=title,
                     body=body,
                     data={"screen": "Borrowed", "route": "Borrowed", "bookId": b.id, "amount": pending_fine},
                     channel_id="tcea-library-urgent"
                 )
+                if push_res.get("delivered", 0) > 0:
+                    _mark_notification_push_sent(notif)
 
 def notify_issue_book(student_id, book):
     """Rule 2a: Digital Issue Receipt"""

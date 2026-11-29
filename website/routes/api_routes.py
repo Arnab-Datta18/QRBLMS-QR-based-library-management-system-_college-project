@@ -386,11 +386,11 @@ def api_student_dashboard(student_id):
     elif student.profile_pic_url:
         avatar_url = student.profile_pic_url
 
-    # Unread notifications count and background sync
+    # Unread notifications count and background feed sync (in-app only; push reminders run via cron)
     unread_notifications_count = 0
     try:
         ensure_initial_notifications(student_id)
-        sync_student_loan_notifications(student_id)
+        sync_student_loan_notifications(student_id, send_push=False)
         unread_notifications_count = Notification.query.filter_by(student_id=student_id, is_read=False).count()
     except Exception as notif_err:
         print(f"Error syncing notifications for dashboard: {notif_err}")
@@ -535,7 +535,7 @@ def api_get_notifications(student_id):
 
     try:
         ensure_initial_notifications(student_id)
-        sync_student_loan_notifications(student_id)
+        sync_student_loan_notifications(student_id, send_push=False)
     except Exception as e:
         print(f"Error ensuring notifications: {e}")
 

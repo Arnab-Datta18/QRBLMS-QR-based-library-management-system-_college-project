@@ -13,6 +13,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import * as SplashScreen from 'expo-splash-screen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 // Prevent native splash screen from hiding before fonts/assets load
 SplashScreen.preventAutoHideAsync();
@@ -25,7 +26,9 @@ import Academics from './screens/Academics';
 import Borrowed from './screens/Borrowed';
 import Profile from './screens/Profile';
 import NotificationsScreen from './screens/Notifications';
+import OfflineScreen from './components/OfflineScreen';
 import { clearTokens, getStudentId, getSavedStudentId } from './api/auth';
+import { checkInternetConnectivity } from './utils/connectivity';
 import {
   setupNotificationChannelsAsync,
   registerForPushNotificationsAsync,
@@ -283,6 +286,7 @@ const loadingStyles = StyleSheet.create({
 export default function App() {
   const navigationRef = useNavigationContainerRef();
   const [appReady, setAppReady] = useState(false);
+  const [isConnected, setIsConnected] = useState<boolean | null>(null);
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_500Medium,
@@ -322,7 +326,27 @@ export default function App() {
       console.warn('Notification channel setup error:', err);
     });
 
-    // 2. Re-sync push token if user already has an active or saved session
+    // 2. Handle cold-start launch from killed state
+    Notifications.getLastNotificationResponseAsync().then(response => {
+      if (response) {
+        handleNotificationResponse(response);
+      }
+    });
+
+    // 3. Handle foreground / background taps on received notifications
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
+      handleNotificationResponse(response);
+    });
+
+    return () => {
+      responseSubscription.remove();
+    };
+  }, []);
+
+  // Re-sync push token once internet connectivity is confirmed (without clearing saved tokens offline)
+  useEffect(() => {
+    if (isConnected !== true) return;
+
     const resolveSavedStudentId = async () => {
       const id = await getStudentId();
       if (id) return id;
@@ -336,23 +360,7 @@ export default function App() {
         });
       }
     });
-
-    // 3. Handle cold-start launch from killed state
-    Notifications.getLastNotificationResponseAsync().then(response => {
-      if (response) {
-        handleNotificationResponse(response);
-      }
-    });
-
-    // 4. Handle foreground / background taps on received notifications
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
-      handleNotificationResponse(response);
-    });
-
-    return () => {
-      responseSubscription.remove();
-    };
-  }, []);
+  }, [isConnected]);
 
   useEffect(() => {
     let isMounted = true;
@@ -363,8 +371,12 @@ export default function App() {
         } catch (e) {
           console.warn('Error hiding native splash:', e);
         }
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        const [, reachable] = await Promise.all([
+          new Promise(resolve => setTimeout(resolve, 2000)),
+          checkInternetConnectivity(1800),
+        ]);
         if (isMounted) {
+          setIsConnected(reachable);
           setAppReady(true);
         }
       }
@@ -380,22 +392,31 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} theme={DefaultTheme}>
-      <Stack.Navigator initialRouteName="Login">
-        {/* Login Screen (No Header) */}
-        <Stack.Screen
-          name="Login"
-          component={Login}
-          options={{ headerShown: false }}
+    <SafeAreaProvider>
+      {isConnected === false ? (
+        <OfflineScreen
+          fontsLoaded={fontsLoaded}
+          onConnected={() => setIsConnected(true)}
         />
+      ) : (
+        <NavigationContainer ref={navigationRef} theme={DefaultTheme}>
+          <Stack.Navigator initialRouteName="Login">
+            {/* Login Screen (No Header) */}
+            <Stack.Screen
+              name="Login"
+              component={Login}
+              options={{ headerShown: false }}
+            />
 
-        {/* Main App (Header now handled internally per screen) */}
-        <Stack.Screen
-          name="MainTabs"
-          component={MainTabs}
-          options={{ headerShown: false }}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
+            {/* Main App (Header now handled internally per screen) */}
+            <Stack.Screen
+              name="MainTabs"
+              component={MainTabs}
+              options={{ headerShown: false }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+      )}
+    </SafeAreaProvider>
   );
 }
