@@ -296,12 +296,22 @@ def api_upload_avatar():
 @api_bp.route('/student/profile/<student_id>', methods=['GET'])
 def api_student_dashboard(student_id):
     """Returns active issues, fines, demographic profile, and exact Student QR payload."""
-    student = Student.query.get(student_id)
+    lookup_sid = str(student_id).strip()
+    student = Student.query.filter(
+        func.lower(func.trim(Student.id)) == func.lower(lookup_sid)
+    ).first()
     if not student:
         return jsonify({"message": "Student not found"}), 404
+    canonical_sid = student.id
 
-    issue_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter_by(student_id=student_id, action='Issue').group_by(IssueRecord.book_id).subquery()
-    return_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter_by(student_id=student_id, action='Return').group_by(IssueRecord.book_id).subquery()
+    issue_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter(
+        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
+        IssueRecord.action == 'Issue'
+    ).group_by(IssueRecord.book_id).subquery()
+    return_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter(
+        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
+        IssueRecord.action == 'Return'
+    ).group_by(IssueRecord.book_id).subquery()
     
     active_books_query = db.session.query(
         Book, 
@@ -315,7 +325,11 @@ def api_student_dashboard(student_id):
     active_issues = []
 
     for b, issues, returns in active_books_query:
-        last_issue = IssueRecord.query.filter_by(student_id=student_id, book_id=b.id, action='Issue').order_by(IssueRecord.timestamp.desc()).first()
+        last_issue = IssueRecord.query.filter(
+            func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
+            IssueRecord.book_id == b.id,
+            IssueRecord.action == 'Issue'
+        ).order_by(IssueRecord.timestamp.desc()).first()
         if last_issue:
             issue_date = last_issue.timestamp
             due_date = getattr(last_issue, 'due_date', None) or (issue_date + datetime.timedelta(days=14))
@@ -376,7 +390,7 @@ def api_student_dashboard(student_id):
 
     # Check for avatar file on disk
     upload_folder = os.path.join(current_app.root_path, 'static', 'uploads')
-    safe_filename = secure_filename(f"avatar_{student_id}.jpg")
+    safe_filename = secure_filename(f"avatar_{canonical_sid}.jpg")
     dest_path = os.path.join(upload_folder, safe_filename)
 
     avatar_url = None
@@ -386,31 +400,34 @@ def api_student_dashboard(student_id):
     elif student.profile_pic_url:
         avatar_url = student.profile_pic_url
 
-    # Unread notifications count and background feed sync (in-app only; push reminders run via cron)
+    # Unread notifications count and background feed sync (also dispatches unsent reminders if device active)
     unread_notifications_count = 0
     try:
-        ensure_initial_notifications(student_id)
-        sync_student_loan_notifications(student_id, send_push=False)
-        unread_notifications_count = Notification.query.filter_by(student_id=student_id, is_read=False).count()
+        ensure_initial_notifications(canonical_sid)
+        sync_student_loan_notifications(canonical_sid, send_push=True)
+        unread_notifications_count = Notification.query.filter(
+            func.lower(func.trim(Notification.student_id)) == func.lower(canonical_sid),
+            Notification.is_read == False
+        ).count()
     except Exception as notif_err:
         print(f"Error syncing notifications for dashboard: {notif_err}")
 
     return jsonify({
-        "student_id": student_id,
+        "student_id": canonical_sid,
         "name": student.name,
         "student_name": student.name,
         "course": student.course or 'Diploma in Engineering',
         "department": dept_display,
         "semester": semester_display,
         "semester_num": student.semester,
-        "email": student.email or f"{student_id.lower()}@tcea.edu.in",
+        "email": student.email or f"{canonical_sid.lower()}@tcea.edu.in",
         "active_loans_count": len(active_issues),
         "total_dues": total_fine,
         "total_fine": total_fine,
         "unread_notifications_count": unread_notifications_count,
         "avatar_url": avatar_url,
         "profile_pic_url": avatar_url,
-        "qr_payload": f"STUDENT:{student_id}",
+        "qr_payload": f"STUDENT:{canonical_sid}",
         "active_issues": active_issues
     }), 200
 
@@ -529,17 +546,23 @@ def api_get_notifications(student_id):
     """
     Returns personalized student notifications, grouped by Today, Yesterday, Earlier.
     """
-    student = Student.query.get(student_id)
+    lookup_sid = str(student_id).strip()
+    student = Student.query.filter(
+        func.lower(func.trim(Student.id)) == func.lower(lookup_sid)
+    ).first()
     if not student:
         return jsonify({"status": "error", "message": "Student not found"}), 404
+    canonical_sid = student.id
 
     try:
-        ensure_initial_notifications(student_id)
-        sync_student_loan_notifications(student_id, send_push=False)
+        ensure_initial_notifications(canonical_sid)
+        sync_student_loan_notifications(canonical_sid, send_push=True)
     except Exception as e:
         print(f"Error ensuring notifications: {e}")
 
-    rows = Notification.query.filter_by(student_id=student_id).order_by(Notification.created_at.desc()).all()
+    rows = Notification.query.filter(
+        func.lower(func.trim(Notification.student_id)) == func.lower(canonical_sid)
+    ).order_by(Notification.created_at.desc()).all()
 
     now = datetime.datetime.utcnow()
     today = now.date()
@@ -710,7 +733,8 @@ def api_broadcast_notification():
 def api_register_device():
     """
     Registers or reassigns an Expo push notification token for a student device.
-    Supports auto-reassignment if a different student logs into the same physical device.
+    Supports auto-reassignment if a different student logs into the same physical device,
+    and immediately flushes any unsent daily loan reminder pushes for that student.
     """
     data = request.get_json() or {}
     student_id = data.get('student_id')
@@ -720,21 +744,27 @@ def api_register_device():
     if not student_id or not token:
         return jsonify({"status": "error", "message": "Missing student_id or token"}), 400
 
+    raw_sid = str(student_id).strip()
     token = str(token).strip()
-    if not (token.startswith("ExponentPushToken[") or token.startswith("ExpoPushToken[")):
-        return jsonify({"status": "error", "message": "Invalid Expo push token format"}), 400
+    if not raw_sid or not (token.startswith("ExponentPushToken[") or token.startswith("ExpoPushToken[")):
+        return jsonify({"status": "error", "message": "Invalid student_id or Expo push token format"}), 400
 
     try:
+        student = Student.query.filter(
+            func.lower(func.trim(Student.id)) == func.lower(raw_sid)
+        ).first()
+        canonical_sid = student.id if student else raw_sid
+
         now = datetime.datetime.utcnow()
-        device = DeviceToken.query.filter(func.lower(DeviceToken.token) == func.lower(token)).first()
+        device = DeviceToken.query.filter(func.lower(func.trim(DeviceToken.token)) == func.lower(token)).first()
         if device:
-            device.student_id = student_id
+            device.student_id = canonical_sid
             device.platform = platform or 'android'
             device.is_active = True
             device.updated_at = now
         else:
             device = DeviceToken(
-                student_id=student_id,
+                student_id=canonical_sid,
                 token=token,
                 platform=platform or 'android',
                 is_active=True,
@@ -744,10 +774,19 @@ def api_register_device():
             db.session.add(device)
 
         db.session.commit()
+
+        # Dispatch any unsent daily due/overdue reminders now that this device is active
+        reminder_push = None
+        try:
+            reminder_push = sync_student_loan_notifications(canonical_sid, send_push=True)
+        except Exception as sync_err:
+            current_app.logger.warning(f"Reminder push flush after register-device failed for {canonical_sid}: {sync_err}")
+
         return jsonify({
             "status": "success",
             "message": "Device token registered successfully",
-            "device": device.to_dict()
+            "device": device.to_dict(),
+            "reminder_push": reminder_push
         }), 200
 
     except Exception as e:
@@ -769,7 +808,7 @@ def api_unregister_device():
 
     token = str(token).strip()
     try:
-        device = DeviceToken.query.filter_by(token=token).first()
+        device = DeviceToken.query.filter(func.lower(func.trim(DeviceToken.token)) == func.lower(token)).first()
         if device:
             device.is_active = False
             device.updated_at = datetime.datetime.utcnow()

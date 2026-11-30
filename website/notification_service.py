@@ -15,6 +15,12 @@ def _format_book_title(title, max_len=26):
     t = str(title).strip()
     return f"{t[:max_len].rstrip()}…" if len(t) > max_len else t
 
+def _is_valid_expo_token(token):
+    if not token:
+        return False
+    t = str(token).strip()
+    return t.startswith("ExponentPushToken[") or t.startswith("ExpoPushToken[")
+
 def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tcea-library-alerts", student_ids=None, tokens=None):
     """
     Sends native OS push notifications via Expo Push API (https://exp.host/--/api/v2/push/send).
@@ -24,21 +30,28 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
     try:
         resolved_tokens = []
         if tokens:
-            resolved_tokens = [t for t in tokens if t and (t.startswith("ExponentPushToken[") or t.startswith("ExpoPushToken["))]
+            resolved_tokens = [str(t).strip() for t in tokens if _is_valid_expo_token(t)]
         elif student_ids:
-            s_ids_lower = [str(sid).strip().lower() for sid in student_ids if sid]
+            s_ids_lower = [str(sid).strip().lower() for sid in student_ids if sid and str(sid).strip()]
             devices = DeviceToken.query.filter(
-                func.lower(DeviceToken.student_id).in_(s_ids_lower),
+                func.lower(func.trim(DeviceToken.student_id)).in_(s_ids_lower),
                 DeviceToken.is_active == True
-            ).all()
-            resolved_tokens = [d.token for d in devices if d.token]
+            ).all() if s_ids_lower else []
+            resolved_tokens = [str(d.token).strip() for d in devices if _is_valid_expo_token(d.token)]
+            if not resolved_tokens and s_ids_lower:
+                print(f"[Expo Push] No active valid device tokens for batch recipients={len(s_ids_lower)}")
         elif student_id:
             s_id = str(student_id).strip()
-            devices = DeviceToken.query.filter(
-                func.lower(DeviceToken.student_id) == func.lower(s_id),
-                DeviceToken.is_active == True
+            all_devices = DeviceToken.query.filter(
+                func.lower(func.trim(DeviceToken.student_id)) == func.lower(s_id)
             ).all()
-            resolved_tokens = [d.token for d in devices if d.token]
+            active_devices = [d for d in all_devices if d.is_active]
+            resolved_tokens = [str(d.token).strip() for d in active_devices if _is_valid_expo_token(d.token)]
+            if not resolved_tokens:
+                print(
+                    f"[Expo Push] No active valid device tokens for student_id={s_id!r} "
+                    f"(total_registered={len(all_devices)}, active={len(active_devices)})"
+                )
 
         # Deduplicate tokens
         resolved_tokens = list(dict.fromkeys(resolved_tokens))
@@ -97,6 +110,14 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
                 with urllib.request.urlopen(req, timeout=8) as response:
                     res_body = response.read().decode('utf-8')
                     res_json = json.loads(res_body)
+                    top_errors = res_json.get("errors")
+                    if top_errors:
+                        print(f"[Expo Push] Top-level API errors: {top_errors}")
+                        errors.append({
+                            "type": "expo_api_error",
+                            "errors": top_errors,
+                            "tokens": chunk_tokens
+                        })
                     data_items = res_json.get("data", [])
                     print(f"[Expo Push] API Response status={getattr(response, 'status', 200)}, tickets={len(data_items)}")
                     for idx, item in enumerate(data_items):
@@ -223,10 +244,137 @@ def find_notification_by_dedup(student_id, dedup_key):
     if not student_id or not dedup_key:
         return None
     s_id = str(student_id).strip()
+    clean_dedup = str(dedup_key).strip()
     return Notification.query.filter(
-        func.lower(Notification.student_id) == func.lower(s_id),
-        Notification.dedup_key == dedup_key
+        func.lower(func.trim(Notification.student_id)) == func.lower(s_id),
+        func.lower(func.trim(Notification.dedup_key)) == func.lower(clean_dedup)
     ).first()
+
+def build_loan_reminder_specs(canonical_sid, last_issue, book_id, b_title, today, today_str):
+    """
+    Computes daily advance due reminder (0-2 days) and overdue fine alert specs
+    for a single active loan.
+    """
+    specs = []
+    issue_date = last_issue.timestamp
+    due_date = getattr(last_issue, 'due_date', None) or (issue_date + datetime.timedelta(days=14))
+    due_date_date = due_date.date()
+    due_date_str = due_date.strftime('%Y-%m-%d')
+    due_date_display = due_date.strftime('%d %b %Y')
+    days_until_due = (due_date_date - today).days
+
+    if 0 <= days_until_due <= 2:
+        dedup_key = f"due_soon:{last_issue.id}:{due_date_str}:{today_str}"
+        if days_until_due == 1:
+            title = "⏰ Book Due Tomorrow"
+        elif days_until_due == 0:
+            title = "⏰ Book Due Today"
+        else:
+            title = f"⏰ Due in {days_until_due} Days"
+        body = f"Due {due_date_display} — '{b_title}'. Return or renew at desk."
+        specs.append({
+            "notif_type": "due",
+            "title": title,
+            "body": body,
+            "in_app_channel": "updates",
+            "push_channel_id": "tcea-library-urgent",
+            "meta": {
+                "dueDate": due_date_display,
+                "chipText": f"Due {due_date_display}",
+                "route": "Borrowed",
+                "bookId": book_id,
+            },
+            "dedup_key": dedup_key,
+            "push_data": {"screen": "Borrowed", "route": "Borrowed", "bookId": book_id},
+        })
+    elif today > due_date_date:
+        overdue_days = (today - due_date_date).days
+        pending_fine = overdue_days * 5
+        dedup_key = f"overdue:{canonical_sid}:{last_issue.id}:{today_str}"
+        title = f"🚨 Book Overdue ({overdue_days}d)"
+        body = f"Overdue by {overdue_days}d (Fine ₹{pending_fine}) — '{b_title}'. Return to desk."
+        specs.append({
+            "notif_type": "overdue",
+            "title": title,
+            "body": body,
+            "in_app_channel": "urgent",
+            "push_channel_id": "tcea-library-urgent",
+            "meta": {
+                "amount": pending_fine,
+                "dueDate": due_date_display,
+                "chipText": f"Pending fine ₹{pending_fine}",
+                "route": "Borrowed",
+                "bookId": book_id,
+            },
+            "dedup_key": dedup_key,
+            "push_data": {
+                "screen": "Borrowed",
+                "route": "Borrowed",
+                "bookId": book_id,
+                "amount": pending_fine,
+            },
+        })
+
+    return specs
+
+def dispatch_loan_reminder_notification(
+    student_id,
+    notif_type,
+    title,
+    body,
+    in_app_channel,
+    meta,
+    dedup_key,
+    push_data,
+    push_channel_id="tcea-library-urgent",
+    send_push=True,
+):
+    """
+    Ensures an in-app loan reminder exists and sends an Expo push notification
+    whenever send_push=True and pushSent is not yet marked True.
+    """
+    notif = find_notification_by_dedup(student_id, dedup_key)
+    if notif is None:
+        notif = create_notification(
+            student_id=student_id,
+            notif_type=notif_type,
+            title=title,
+            body=body,
+            channel_id=in_app_channel,
+            meta=meta,
+            dedup_key=dedup_key,
+        )
+
+    if not send_push or _is_push_already_sent(notif):
+        return {
+            "notif": notif,
+            "triggered": False,
+            "delivered": 0,
+            "push_result": None,
+        }
+
+    push_res = send_expo_push(
+        student_id=student_id,
+        title=title,
+        body=body,
+        data=push_data,
+        channel_id=push_channel_id,
+    )
+    delivered = int(push_res.get("delivered", 0) or 0)
+    print(
+        f"[Reminder Push] student={student_id} dedup={dedup_key} "
+        f"status={push_res.get('status')} tokens={push_res.get('tokens_count', 0)} "
+        f"delivered={delivered}"
+    )
+    if delivered > 0 and notif is not None:
+        _mark_notification_push_sent(notif)
+
+    return {
+        "notif": notif,
+        "triggered": True,
+        "delivered": delivered,
+        "push_result": push_res,
+    }
 
 def create_notification(student_id, notif_type, title, body, channel_id='updates', meta=None, dedup_key=None, created_at=None, is_read=False):
     """
@@ -258,35 +406,34 @@ def create_notification(student_id, notif_type, title, body, channel_id='updates
         return None
     return notif
 
-def sync_student_loan_notifications(student_id, send_push=False):
+def sync_student_loan_notifications(student_id, send_push=True):
     """
-    Rule 1: Keeps in-app loan reminders synced for student_id's feed:
-    - 2-day advance due reminders (type: 'due')
-    - 1 overdue summary card per day (type: 'overdue')
-    Remote Expo push dispatch is handled independently by daily_notifications.py cron
-    so background/reconnect pushes never wait for login or biometric unlock and in-app
-    card creation never blocks cron push delivery.
+    Rule 1: Keeps loan reminders synced for student_id (2-day advance due reminders and
+    daily overdue alerts) and dispatches Expo push notifications for any unsent reminder
+    (when pushSent != True) so reminders created in-app or prior to login/device registration
+    still deliver reliably once an active DeviceToken exists.
     """
     cleanup_old_notifications()
 
+    raw_sid = str(student_id).strip() if student_id else ""
     student = Student.query.filter(
-        func.lower(Student.id) == func.lower(str(student_id).strip())
-    ).first() if student_id else None
+        func.lower(func.trim(Student.id)) == func.lower(raw_sid)
+    ).first() if raw_sid else None
     if not student:
-        return
+        return {"student_id": raw_sid, "reminders_checked": 0, "push_triggered": 0, "push_delivered": 0}
     canonical_sid = student.id
 
     issue_counts = db.session.query(
         IssueRecord.book_id, func.count(IssueRecord.id).label('count')
     ).filter(
-        func.lower(IssueRecord.student_id) == func.lower(canonical_sid),
+        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
         IssueRecord.action == 'Issue'
     ).group_by(IssueRecord.book_id).subquery()
 
     return_counts = db.session.query(
         IssueRecord.book_id, func.count(IssueRecord.id).label('count')
     ).filter(
-        func.lower(IssueRecord.student_id) == func.lower(canonical_sid),
+        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
         IssueRecord.action == 'Return'
     ).group_by(IssueRecord.book_id).subquery()
 
@@ -302,85 +449,45 @@ def sync_student_loan_notifications(student_id, send_push=False):
     today = now.date()
     today_str = today.strftime('%Y-%m-%d')
 
+    reminders_checked = 0
+    push_triggered = 0
+    push_delivered = 0
+
     for b, issues, returns in active_books_query:
         last_issue = IssueRecord.query.filter(
-            func.lower(IssueRecord.student_id) == func.lower(canonical_sid),
+            func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
             IssueRecord.book_id == b.id,
             IssueRecord.action == 'Issue'
         ).order_by(IssueRecord.timestamp.desc()).first()
         if not last_issue:
             continue
 
-        issue_date = last_issue.timestamp
-        due_date = getattr(last_issue, 'due_date', None) or (issue_date + datetime.timedelta(days=14))
-        due_date_date = due_date.date()
-        due_date_str = due_date.strftime('%Y-%m-%d')
-        due_date_display = due_date.strftime('%d %b %Y')
-        days_until_due = (due_date_date - today).days
         b_title = _format_book_title(b.title)
-
-        # Rule A: 2-Day Advance Due Reminder
-        if 0 <= days_until_due <= 2:
-            dedup_key = f"due_soon:{last_issue.id}:{due_date_str}:{today_str}"
-            if days_until_due == 1:
-                title = "⏰ Book Due Tomorrow"
-            elif days_until_due == 0:
-                title = "⏰ Book Due Today"
-            else:
-                title = f"⏰ Due in {days_until_due} Days"
-            body = f"Due {due_date_display} — '{b_title}'. Return or renew at desk."
-            notif = create_notification(
+        specs = build_loan_reminder_specs(canonical_sid, last_issue, b.id, b_title, today, today_str)
+        for spec in specs:
+            reminders_checked += 1
+            res = dispatch_loan_reminder_notification(
                 student_id=canonical_sid,
-                notif_type='due',
-                title=title,
-                body=body,
-                channel_id='updates',
-                meta={"dueDate": due_date_display, "chipText": f"Due {due_date_display}", "route": "Borrowed", "bookId": b.id},
-                dedup_key=dedup_key
+                notif_type=spec["notif_type"],
+                title=spec["title"],
+                body=spec["body"],
+                in_app_channel=spec["in_app_channel"],
+                meta=spec["meta"],
+                dedup_key=spec["dedup_key"],
+                push_data=spec["push_data"],
+                push_channel_id=spec["push_channel_id"],
+                send_push=send_push,
             )
-            if send_push and notif and not _is_push_already_sent(notif):
-                push_res = send_expo_push(
-                    student_id=canonical_sid,
-                    title=title,
-                    body=body,
-                    data={"screen": "Borrowed", "route": "Borrowed", "bookId": b.id},
-                    channel_id="tcea-library-urgent"
-                )
-                if push_res.get("delivered", 0) > 0:
-                    _mark_notification_push_sent(notif)
+            if res["triggered"]:
+                push_triggered += 1
+                push_delivered += res["delivered"]
 
-        # Rule B: 1 Overdue Alert Per Day
-        if today > due_date_date:
-            overdue_days = (today - due_date_date).days
-            pending_fine = overdue_days * 5
-            dedup_key = f"overdue:{canonical_sid}:{last_issue.id}:{today_str}"
-            title = f"🚨 Book Overdue ({overdue_days}d)"
-            body = f"Overdue by {overdue_days}d (Fine ₹{pending_fine}) — '{b_title}'. Return to desk."
-            notif = create_notification(
-                student_id=canonical_sid,
-                notif_type='overdue',
-                title=title,
-                body=body,
-                channel_id='urgent',
-                meta={
-                    "amount": pending_fine,
-                    "dueDate": due_date_display,
-                    "chipText": f"Pending fine ₹{pending_fine}",
-                    "route": "Borrowed",
-                    "bookId": b.id
-                },
-                dedup_key=dedup_key
-            )
-            if send_push and notif and not _is_push_already_sent(notif):
-                push_res = send_expo_push(
-                    student_id=canonical_sid,
-                    title=title,
-                    body=body,
-                    data={"screen": "Borrowed", "route": "Borrowed", "bookId": b.id, "amount": pending_fine},
-                    channel_id="tcea-library-urgent"
-                )
-                if push_res.get("delivered", 0) > 0:
-                    _mark_notification_push_sent(notif)
+    return {
+        "student_id": canonical_sid,
+        "reminders_checked": reminders_checked,
+        "push_triggered": push_triggered,
+        "push_delivered": push_delivered,
+    }
 
 def notify_issue_book(student_id, book):
     """Rule 2a: Digital Issue Receipt"""

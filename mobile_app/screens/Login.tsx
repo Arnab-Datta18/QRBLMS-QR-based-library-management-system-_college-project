@@ -94,6 +94,19 @@ export default function Login({ navigation }: any) {
     }, [])
   );
 
+  const syncPushTokenOnLogin = async (sid: string) => {
+    const cleanId = sid ? String(sid).trim() : '';
+    if (!cleanId) return;
+    // Wait briefly so /register-device completes before dashboard/notifications sync when possible,
+    // without ever blocking navigation if OS permissions or network are slow.
+    await Promise.race([
+      registerForPushNotificationsAsync(cleanId).catch(err => {
+        console.warn('Push registration on login error:', err);
+      }),
+      new Promise(resolve => setTimeout(resolve, 1500)),
+    ]);
+  };
+
   const handleLogin = async () => {
     if (!studentId || !password) {
       Alert.alert('Error', 'Please enter both Student ID and Password');
@@ -102,9 +115,8 @@ export default function Login({ navigation }: any) {
     setLoading(true);
     try {
       const data = await loginWithCredentials(studentId, password);
-      registerForPushNotificationsAsync(studentId).catch(err => {
-        console.warn('Push registration on login error:', err);
-      });
+      const activeStudentId = data?.student?.id || studentId.trim();
+      await syncPushTokenOnLogin(activeStudentId);
       navigation.replace('MainTabs');
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message || 'Invalid credentials';
@@ -157,9 +169,7 @@ export default function Login({ navigation }: any) {
 
           const activeStudentId = data.student_id || studentId;
           if (activeStudentId) {
-            registerForPushNotificationsAsync(activeStudentId).catch(err => {
-              console.warn('Push registration on bio login error:', err);
-            });
+            await syncPushTokenOnLogin(activeStudentId);
           }
 
           navigation.replace('MainTabs');

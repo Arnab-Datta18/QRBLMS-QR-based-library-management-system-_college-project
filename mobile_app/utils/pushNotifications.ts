@@ -60,7 +60,8 @@ export async function setupNotificationChannelsAsync() {
  */
 export async function registerForPushNotificationsAsync(studentId: string): Promise<string | null> {
   try {
-    if (!studentId) {
+    const trimmedStudentId = studentId ? String(studentId).trim() : '';
+    if (!trimmedStudentId) {
       console.warn('[Push] Skipping registration: No studentId provided.');
       return null;
     }
@@ -97,18 +98,31 @@ export async function registerForPushNotificationsAsync(studentId: string): Prom
       projectId,
     });
 
-    const token = pushTokenResponse?.data;
+    const token = pushTokenResponse?.data ? String(pushTokenResponse.data).trim() : '';
     if (!token) {
       console.warn('[Push] Could not retrieve Expo push token (empty data returned).');
+      return null;
+    }
+
+    if (!token.startsWith('ExponentPushToken[') && !token.startsWith('ExpoPushToken[')) {
+      console.warn(`[Push] Unexpected push token format returned: ${token}`);
       return null;
     }
 
     // Persist token in secure storage for subsequent re-sync and unregister
     await SecureStore.setItemAsync(PUSH_TOKEN_STORAGE_KEY, token);
 
-    // Always synchronize current token with backend registry
-    const regResult = await registerDeviceToken(studentId.trim(), token, Platform.OS);
-    console.log(`[Push] Registered push token for student ${studentId}: ${token}`, regResult);
+    // Always synchronize current token with backend registry (with 1 transient retry)
+    let regResult: any = null;
+    try {
+      regResult = await registerDeviceToken(trimmedStudentId, token, Platform.OS);
+    } catch (firstErr) {
+      console.warn('[Push] Initial /register-device sync failed, retrying shortly:', firstErr);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      regResult = await registerDeviceToken(trimmedStudentId, token, Platform.OS);
+    }
+
+    console.log(`[Push] Registered push token for student ${trimmedStudentId}: ${token}`, regResult);
 
     return token;
   } catch (error) {
