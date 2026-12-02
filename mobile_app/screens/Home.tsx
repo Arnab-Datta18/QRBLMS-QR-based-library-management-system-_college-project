@@ -21,6 +21,9 @@ import { useFonts, PlusJakartaSans_500Medium, PlusJakartaSans_700Bold, PlusJakar
 import { getDashboard, getCatalog } from '../api/client';
 import { getStudentId } from '../api/auth';
 import { HomeSkeleton, ErrorState, withMinimumDelay } from '../components/Skeleton';
+import HeaderAvatarButton from '../components/HeaderAvatarButton';
+import { useTheme } from '../context/ThemeContext';
+import { useStudentProfile } from '../context/StudentProfileContext';
 
 const C = {
   primary: '#C81E27', tertiary: '#E0533C',
@@ -64,6 +67,8 @@ const Chip = ({ icon, label, filled, accent }: any) => (
 export default function Home({ navigation: propNav }: any) {
   const navigation = propNav || useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const { syncFromPayload } = useStudentProfile();
   const [fontsLoaded] = useFonts({ PlusJakartaSans_500Medium, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
   
   const [loading, setLoading] = useState(true);
@@ -126,6 +131,9 @@ export default function Home({ navigation: propNav }: any) {
       );
       
       setData(dashboardRes);
+      if (dashboardRes) {
+        syncFromPayload(dashboardRes).catch(() => {});
+      }
       setCatalog(catalogRes?.books || []);
     } catch (err: any) {
       console.error('Home fetch error:', err);
@@ -133,7 +141,7 @@ export default function Home({ navigation: propNav }: any) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncFromPayload]);
 
   useFocusEffect(
     useCallback(() => {
@@ -149,7 +157,7 @@ export default function Home({ navigation: propNav }: any) {
   // 2. Show error state with retry if data load failed
   if (error && !data) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.surface, justifyContent: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: colors.surface, justifyContent: 'center' }}>
         <StatusBar barStyle="light-content" />
         <ErrorState
           title="Dashboard Offline"
@@ -196,7 +204,7 @@ export default function Home({ navigation: propNav }: any) {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.surface }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <StatusBar barStyle="light-content" />
 
       {/* Styled Auto-Dismiss Toast Banner */}
@@ -232,7 +240,7 @@ export default function Home({ navigation: propNav }: any) {
         }
       >
         {/* Colourful header */}
-        <LinearGradient colors={[C.navyDeep, C.navy, '#1B4A7A']} style={[s.header, { paddingTop: Math.max(insets.top + 16, 56) }]}>
+        <LinearGradient colors={colors.heroGradient} style={[s.header, { paddingTop: Math.max(insets.top + 16, 56) }]}>
           <View style={[s.blob, { width: 220, height: 220, top: -70, right: -60, backgroundColor: C.primary, opacity: 0.35 }]} />
           <View style={[s.blob, { width: 140, height: 140, top: 150, left: -50, backgroundColor: C.tertiary, opacity: 0.22 }]} />
 
@@ -251,16 +259,7 @@ export default function Home({ navigation: propNav }: any) {
                 <Ionicons name="notifications-outline" size={20} color="#fff" />
                 <View style={s.dot} />
               </Pressable>
-              <Pressable 
-                onPress={() => navigation.navigate('Profile')}
-                style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.94 : 1 }] }]}
-                accessibilityRole="button"
-                accessibilityLabel="Go to Profile"
-              >
-                <LinearGradient colors={[C.tertiary, C.primary]} style={s.roundBtn}>
-                  <Ionicons name="person" size={20} color="#fff" />
-                </LinearGradient>
-              </Pressable>
+              <HeaderAvatarButton onPress={() => navigation.navigate('Profile')} />
             </View>
           </View>
 
@@ -277,7 +276,7 @@ export default function Home({ navigation: propNav }: any) {
           </ScrollView>
 
           {/* Pass card with expansion affordance */}
-          <LinearGradient colors={['#FFFFFF', '#F3F5FF']} style={s.pass}>
+          <LinearGradient colors={colors.passGradient} style={[s.pass, { shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <Pressable 
               onPress={() => setGatepassModalVisible(true)}
               style={({ pressed }) => [{ width: '100%', alignItems: 'center' }, pressed && { opacity: 0.92 }]}
@@ -287,10 +286,10 @@ export default function Home({ navigation: propNav }: any) {
               <View style={s.passHead}>
                 <View style={s.passIcon}><Ionicons name="qr-code-outline" size={20} color="#fff" /></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.passTitle}>TCEA Library Gatepass</Text>
-                  <Text style={s.passSub}>Campus library entry & circulation pass</Text>
+                  <Text style={[s.passTitle, { color: colors.text }]}>TCEA Library Gatepass</Text>
+                  <Text style={[s.passSub, { color: colors.muted }]}>Campus library entry & circulation pass</Text>
                 </View>
-                <View style={s.active}><Text style={s.activeText}>Active</Text></View>
+                <View style={[s.active, { backgroundColor: colors.mint }]}><Text style={[s.activeText, { color: colors.mintText }]}>Active</Text></View>
               </View>
 
               <LinearGradient colors={[C.primary, C.tertiary, C.navy]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.qrFrame}>
@@ -302,61 +301,61 @@ export default function Home({ navigation: propNav }: any) {
 
             {/* Independent one-tap Student ID copy button */}
             <Pressable 
-              style={({ pressed }) => [s.idPill, pressed && { opacity: 0.7 }]} 
+              style={({ pressed }) => [s.idPill, { backgroundColor: colors.paleBlue }, pressed && { opacity: 0.7 }]} 
               onPress={handleCopyId}
               accessibilityRole="button"
               accessibilityLabel="Copy Student ID"
             >
-              <Text style={s.idText}>{data.student_id}</Text>
-              <Ionicons name="copy-outline" size={16} color={C.navy} />
+              <Text style={[s.idText, { color: colors.textNavy }]}>{data.student_id}</Text>
+              <Ionicons name="copy-outline" size={16} color={colors.textNavy} />
             </Pressable>
 
             <Pressable 
               onPress={() => setGatepassModalVisible(true)}
               style={({ pressed }) => [pressed && { opacity: 0.7 }]}
             >
-              <Text style={s.hint}>Tap to expand for entrance or desk scan</Text>
+              <Text style={[s.hint, { color: colors.muted }]}>Tap to expand for entrance or desk scan</Text>
             </Pressable>
           </LinearGradient>
         </LinearGradient>
 
         {/* Dynamic Stats Row */}
         <View style={s.statsRow}>
-          <View style={[s.stat, { backgroundColor: '#FEE2E2' }]}>
-            <View style={[s.statIcon, { backgroundColor: '#FECACA' }]}>
-              <Ionicons name="book-outline" size={21} color={C.primary} />
+          <View style={[s.stat, { backgroundColor: isDark ? 'rgba(200, 30, 39, 0.16)' : '#FEE2E2', borderWidth: isDark ? 1 : 0, borderColor: 'rgba(252,165,165,0.22)' }]}>
+            <View style={[s.statIcon, { backgroundColor: isDark ? 'rgba(200, 30, 39, 0.28)' : '#FECACA' }]}>
+              <Ionicons name="book-outline" size={21} color={isDark ? colors.softRedText : C.primary} />
             </View>
             <View>
-              <Text style={s.statBig}>{(data.active_issues || []).length} / 4</Text>
-              <Text style={s.statSmall}>Issued Books</Text>
+              <Text style={[s.statBig, { color: colors.text }]}>{(data.active_issues || []).length} / 4</Text>
+              <Text style={[s.statSmall, { color: colors.muted }]}>Issued Books</Text>
             </View>
           </View>
           
-          <View style={[s.stat, { backgroundColor: '#E0E7FF' }]}>
-            <View style={[s.statIcon, { backgroundColor: '#C7D2FE' }]}>
-              <Ionicons name="time-outline" size={21} color={C.navy} />
+          <View style={[s.stat, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#E0E7FF', borderWidth: isDark ? 1 : 0, borderColor: 'rgba(165,180,252,0.22)' }]}>
+            <View style={[s.statIcon, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#C7D2FE' }]}>
+              <Ionicons name="time-outline" size={21} color={isDark ? colors.indigoText : C.navy} />
             </View>
             <View>
-              <Text style={[s.statBig, nextDueDateText === 'Overdue' && { color: C.primary }]}>
+              <Text style={[s.statBig, { color: colors.text }, nextDueDateText === 'Overdue' && { color: isDark ? colors.softRedText : C.primary }]}>
                 {nextDueDateText}
               </Text>
-              <Text style={s.statSmall}>Return Due</Text>
+              <Text style={[s.statSmall, { color: colors.muted }]}>Return Due</Text>
             </View>
           </View>
         </View>
 
         {/* Dynamic Books Section */}
         <View style={s.sectionRow}>
-          <Text style={s.sectionTitle}>Available Books</Text>
-          <View style={s.count}><Text style={s.countText}>{catalog.length}</Text></View>
+          <Text style={[s.sectionTitle, { color: colors.text }]}>Available Books</Text>
+          <View style={[s.count, isDark && { backgroundColor: colors.paleBlue }]}><Text style={s.countText}>{catalog.length}</Text></View>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => navigation.navigate('Borrowed')} style={({ pressed }) => [pressed && { opacity: 0.7 }]}>
-            <Text style={s.viewAll}>View all</Text>
+            <Text style={[s.viewAll, isDark && { color: colors.tertiary }]}>View all</Text>
           </Pressable>
         </View>
 
         {catalog.length === 0 ? (
-          <Text style={{ textAlign: 'center', fontFamily: 'PlusJakartaSans_500Medium', color: '#4B5563', marginTop: 20 }}>
+          <Text style={{ textAlign: 'center', fontFamily: 'PlusJakartaSans_500Medium', color: colors.muted, marginTop: 20 }}>
             No books available for your semester currently.
           </Text>
         ) : (
@@ -366,17 +365,29 @@ export default function Home({ navigation: propNav }: any) {
             const spineColor = spineColors[index % spineColors.length];
             
             return (
-              <View key={book.book_id} style={[s.book, !isAvailable && { opacity: 0.6 }]}>
+              <View
+                key={book.book_id}
+                style={[
+                  s.book,
+                  {
+                    backgroundColor: colors.card,
+                    shadowColor: colors.shadowColor,
+                    borderWidth: isDark ? 1 : 0,
+                    borderColor: colors.cardBorder,
+                  },
+                  !isAvailable && { opacity: 0.6 },
+                ]}
+              >
                 <View style={[s.spine, { backgroundColor: spineColor }]} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.bookTitle} numberOfLines={2}>{book.title}</Text>
-                  <Text style={s.author} numberOfLines={1} ellipsizeMode="tail">{book.author}</Text>
+                  <Text style={[s.bookTitle, { color: colors.text }]} numberOfLines={2}>{book.title}</Text>
+                  <Text style={[s.author, { color: colors.muted }]} numberOfLines={1} ellipsizeMode="tail">{book.author}</Text>
                   
                   {/* Clean book footer */}
                   <View style={s.bookBottom}>
-                    <Text style={s.ref} numberOfLines={1}>Book ID: {book.book_id}</Text>
-                    <View style={[s.avail, !isAvailable && { backgroundColor: '#F3F4F6' }]}>
-                      <Text style={[s.availText, !isAvailable && { color: '#4B5563' }]}>
+                    <Text style={[s.ref, { color: colors.textSecondary }]} numberOfLines={1}>Book ID: {book.book_id}</Text>
+                    <View style={[s.avail, { backgroundColor: colors.mint }, !isAvailable && { backgroundColor: colors.fieldBg }]}>
+                      <Text style={[s.availText, { color: colors.mintText }, !isAvailable && { color: colors.muted }]}>
                         {isAvailable ? 'Available' : 'Checked Out'}
                       </Text>
                     </View>
@@ -396,44 +407,44 @@ export default function Home({ navigation: propNav }: any) {
         onRequestClose={() => setGatepassModalVisible(false)}
         statusBarTranslucent
       >
-        <View style={s.gatepassOverlay}>
+        <View style={[s.gatepassOverlay, { backgroundColor: colors.modalBackdrop }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setGatepassModalVisible(false)} />
-          <View style={s.gatepassCard}>
+          <View style={[s.gatepassCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.gatepassTop}>
               <View style={s.passIcon}>
                 <Ionicons name="qr-code-outline" size={20} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.gatepassTitle}>TCEA Library Gatepass</Text>
-                <Text style={s.gatepassSub}>Techno College of Engineering Agartala</Text>
+                <Text style={[s.gatepassTitle, { color: colors.text }]}>TCEA Library Gatepass</Text>
+                <Text style={[s.gatepassSub, { color: colors.muted }]}>Techno College of Engineering Agartala</Text>
               </View>
               <Pressable 
                 onPress={() => setGatepassModalVisible(false)} 
-                style={({ pressed }) => [s.gatepassCloseBtn, pressed && { opacity: 0.7 }]}
+                style={({ pressed }) => [s.gatepassCloseBtn, { backgroundColor: colors.fieldBg }, pressed && { opacity: 0.7 }]}
                 hitSlop={10}
               >
-                <Ionicons name="close" size={22} color={C.neutral} />
+                <Ionicons name="close" size={22} color={colors.text} />
               </Pressable>
             </View>
 
             <View style={s.gatepassStudentInfo}>
-              <Text style={s.gatepassName}>{data?.student_name || 'Student'}</Text>
-              <Text style={s.gatepassId}>ID: {data?.student_id}</Text>
+              <Text style={[s.gatepassName, { color: colors.text }]}>{data?.student_name || 'Student'}</Text>
+              <Text style={[s.gatepassId, { color: colors.textNavy }]}>ID: {data?.student_id}</Text>
               <View style={s.gatepassBadges}>
-                <View style={s.gatepassBadge}>
-                  <Text style={s.gatepassBadgeText}>{data?.course || 'Course'}</Text>
+                <View style={[s.gatepassBadge, { backgroundColor: colors.paleBlue }]}>
+                  <Text style={[s.gatepassBadgeText, { color: colors.textNavy }]}>{data?.course || 'Course'}</Text>
                 </View>
-                <View style={s.gatepassBadge}>
-                  <Text style={s.gatepassBadgeText}>{data?.department || 'Dept'}</Text>
+                <View style={[s.gatepassBadge, { backgroundColor: colors.paleBlue }]}>
+                  <Text style={[s.gatepassBadgeText, { color: colors.textNavy }]}>{data?.department || 'Dept'}</Text>
                 </View>
-                <View style={[s.gatepassBadge, { backgroundColor: C.mint }]}>
-                  <Text style={[s.gatepassBadgeText, { color: C.mintText }]}>{formatSemester(data?.semester)}</Text>
+                <View style={[s.gatepassBadge, { backgroundColor: colors.mint }]}>
+                  <Text style={[s.gatepassBadgeText, { color: colors.mintText }]}>{formatSemester(data?.semester)}</Text>
                 </View>
               </View>
             </View>
 
-            {/* High-Contrast Large QR Container */}
-            <View style={s.gatepassQrContainer}>
+            {/* High-Contrast Large QR Container (keep pure white inner pad for scanner readability) */}
+            <View style={[s.gatepassQrContainer, { backgroundColor: isDark ? colors.cardElevated : '#FFFFFF', borderColor: colors.cardBorder }]}>
               <View style={s.gatepassQrInner}>
                 <QRCode 
                   value={data?.qr_payload || data?.student_id || 'INVALID'} 
@@ -442,13 +453,13 @@ export default function Home({ navigation: propNav }: any) {
                   backgroundColor="#FFFFFF" 
                 />
               </View>
-              <View style={s.highBrightnessPill}>
-                <Ionicons name="sunny-outline" size={14} color="#D97706" />
-                <Text style={s.highBrightnessText}>High-Contrast Gatepass QR</Text>
+              <View style={[s.highBrightnessPill, { backgroundColor: colors.amberBg }]}>
+                <Ionicons name="sunny-outline" size={14} color={colors.amberText} />
+                <Text style={[s.highBrightnessText, { color: colors.amberText }]}>High-Contrast Gatepass QR</Text>
               </View>
             </View>
 
-            <Text style={s.gatepassFooterHint}>
+            <Text style={[s.gatepassFooterHint, { color: colors.muted }]}>
               Present this high-brightness QR pass directly at the library entrance gate or circulation desk.
             </Text>
 

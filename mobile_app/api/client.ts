@@ -67,10 +67,30 @@ export const changePassword = async (student_id: string, current_password: strin
 
 export const getFullImageUrl = (path?: string | null) => {
   if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  const trimmed = String(path).trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('file://')) {
+    return trimmed;
+  }
   const serverRoot = baseURL.replace('/api', '').replace(/\/+$/, '');
-  const cleanPath = path.replace(/^\/+/, '');
+  const cleanPath = trimmed.replace(/^\/+/, '');
+  if (!cleanPath.includes('/')) {
+    return `${serverRoot}/static/uploads/${cleanPath}`;
+  }
   return `${serverRoot}/${cleanPath}`;
+};
+
+export interface UpdateStudentProfilePayload {
+  email?: string;
+  phone?: string;
+}
+
+export const updateStudentProfile = async (
+  student_id: string,
+  payload: UpdateStudentProfilePayload
+) => {
+  const response = await apiClient.put(`/student/profile/${encodeURIComponent(student_id.trim())}`, payload);
+  return response.data;
 };
 
 export const uploadAvatar = async (

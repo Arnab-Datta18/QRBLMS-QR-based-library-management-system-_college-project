@@ -23,6 +23,8 @@ import { loginWithCredentials, getRefreshToken, storeAuthData, getSavedStudentId
 import apiClient from '../api/client';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { registerForPushNotificationsAsync } from '../utils/pushNotifications';
+import { useTheme } from '../context/ThemeContext';
+import { useStudentProfile } from '../context/StudentProfileContext';
 
 const withTimeout = (promise: Promise<any>, ms = 3000) => {
   return Promise.race([
@@ -36,12 +38,22 @@ const C = {
   neutral: '#111827', surface: '#EEF1FB', field: '#F3F5FD', border: '#DDE3F3', muted: '#4B5563',
 };
 
-const Field = ({ label, icon, right, focused, ...props }: any) => (
+const Field = ({ label, icon, right, focused, colors, isDark, ...props }: any) => (
   <View style={{ marginBottom: 16 }}>
-    <Text style={s.label}>{label}</Text>
-    <View style={[s.field, focused && s.fieldFocused]}>
-      <Ionicons name={icon} size={20} color={focused ? C.primary : '#5A6578'} />
-      <TextInput style={s.input} placeholderTextColor="#6B7280" {...props} />
+    <Text style={[s.label, { color: colors.textNavy }]}>{label}</Text>
+    <View
+      style={[
+        s.field,
+        { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
+        focused && { borderColor: C.primary, backgroundColor: colors.fieldFocusedBg },
+      ]}
+    >
+      <Ionicons name={icon} size={20} color={focused ? C.primary : (isDark ? colors.muted : '#5A6578')} />
+      <TextInput
+        style={[s.input, { color: colors.text }]}
+        placeholderTextColor={isDark ? colors.mutedSoft : '#6B7280'}
+        {...props}
+      />
       {right}
     </View>
   </View>
@@ -49,6 +61,8 @@ const Field = ({ label, icon, right, focused, ...props }: any) => (
 
 export default function Login({ navigation }: any) {
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const { syncFromPayload } = useStudentProfile();
   const [loaded] = useFonts({ 
     PlusJakartaSans_500Medium, 
     PlusJakartaSans_700Bold, 
@@ -115,6 +129,9 @@ export default function Login({ navigation }: any) {
     setLoading(true);
     try {
       const data = await loginWithCredentials(studentId, password);
+      if (data?.student) {
+        await syncFromPayload(data.student);
+      }
       const activeStudentId = data?.student?.id || studentId.trim();
       await syncPushTokenOnLogin(activeStudentId);
       navigation.replace('MainTabs');
@@ -166,6 +183,9 @@ export default function Login({ navigation }: any) {
           if (data.refresh_token && data.student_id) {
             await storeAuthData(data.refresh_token, data.student_id);
           }
+          if (data?.student) {
+            await syncFromPayload(data.student);
+          }
 
           const activeStudentId = data.student_id || studentId;
           if (activeStudentId) {
@@ -196,12 +216,12 @@ export default function Login({ navigation }: any) {
   if (!loaded) return null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.surface }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {/* Colourful hero */}
-          <LinearGradient colors={[C.navyDeep, C.navy, '#1B4A7A']} style={[s.hero, { paddingTop: insets.top + 32 }]}>
+          <LinearGradient colors={colors.heroGradient} style={[s.hero, { paddingTop: insets.top + 32 }]}>
             <View style={[s.blob, { width: 240, height: 240, top: -80, right: -80, backgroundColor: C.primary, opacity: 0.38 }]} />
             <View style={[s.blob, { width: 150, height: 150, bottom: 40, left: -60, backgroundColor: C.tertiary, opacity: 0.24 }]} />
 
@@ -213,7 +233,17 @@ export default function Login({ navigation }: any) {
           </LinearGradient>
 
           {/* Overlapping login card */}
-          <View style={s.card}>
+          <View
+            style={[
+              s.card,
+              {
+                backgroundColor: colors.card,
+                shadowColor: colors.shadowColor,
+                borderWidth: isDark ? 1 : 0,
+                borderColor: colors.cardBorder,
+              },
+            ]}
+          >
             <Field
               label="ROLL NUMBER / REGISTRATION NO."
               icon="id-card-outline"
@@ -224,6 +254,8 @@ export default function Login({ navigation }: any) {
               focused={focusedInput === 'studentId'}
               onFocus={() => setFocusedInput('studentId')}
               onBlur={() => setFocusedInput(null)}
+              colors={colors}
+              isDark={isDark}
             />
             <Field
               label="PASSWORD"
@@ -235,18 +267,20 @@ export default function Login({ navigation }: any) {
               focused={focusedInput === 'password'}
               onFocus={() => setFocusedInput('password')}
               onBlur={() => setFocusedInput(null)}
+              colors={colors}
+              isDark={isDark}
               right={
                 <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={10}>
-                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={22} color="#8A94A8" />
+                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={22} color={isDark ? colors.muted : '#8A94A8'} />
                 </Pressable>
               }
             />
 
             <Pressable style={s.remember} onPress={() => setRememberId(!rememberId)}>
-              <View style={[s.box, rememberId && s.boxOn]}>
+              <View style={[s.box, { borderColor: isDark ? colors.fieldBorder : '#B7C0D4' }, rememberId && s.boxOn]}>
                 {rememberId && <Ionicons name="checkmark" size={14} color="#fff" />}
               </View>
-              <Text style={s.rememberText}>Remember ID</Text>
+              <Text style={[s.rememberText, { color: colors.muted }]}>Remember ID</Text>
             </Pressable>
 
             <Pressable 
@@ -269,16 +303,21 @@ export default function Login({ navigation }: any) {
             {biometricsAvailable && hasSavedSession && (
               <>
                 <View style={s.divider}>
-                  <View style={s.line} /><Text style={s.or}>or</Text><View style={s.line} />
+                  <View style={[s.line, { backgroundColor: colors.divider }]} /><Text style={[s.or, { color: colors.muted }]}>or</Text><View style={[s.line, { backgroundColor: colors.divider }]} />
                 </View>
 
                 <Pressable 
                   onPress={handleBiometricLogin} 
                   disabled={loading || isBioLoading} 
-                  style={({ pressed }) => [s.bio, pressed && !(loading || isBioLoading) && { backgroundColor: '#E6EAF8' }, (loading || isBioLoading) && { opacity: 0.6 }]}
+                  style={({ pressed }) => [
+                    s.bio,
+                    { borderColor: isDark ? colors.cardBorder : C.navy },
+                    pressed && !(loading || isBioLoading) && { backgroundColor: colors.paleBlue },
+                    (loading || isBioLoading) && { opacity: 0.6 },
+                  ]}
                 >
-                  <Ionicons name="scan-outline" size={20} color={C.navy} />
-                  <Text style={s.bioText}>{isBioLoading ? "Waking up scanner..." : "Sign in with Face ID / Fingerprint"}</Text>
+                  <Ionicons name="scan-outline" size={20} color={colors.textNavy} />
+                  <Text style={[s.bioText, { color: colors.textNavy }]}>{isBioLoading ? "Waking up scanner..." : "Sign in with Face ID / Fingerprint"}</Text>
                 </Pressable>
               </>
             )}
@@ -286,8 +325,8 @@ export default function Login({ navigation }: any) {
 
           {/* Footer */}
           <View style={[s.footer, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={s.foot1}>Techno India Group  •  Approved by AICTE</Text>
-            <Text style={s.foot2}>TECHNO COLLEGE OF ENGINEERING AGARTALA</Text>
+            <Text style={[s.foot1, { color: colors.muted }]}>Techno India Group  •  Approved by AICTE</Text>
+            <Text style={[s.foot2, { color: colors.mutedSoft }]}>TECHNO COLLEGE OF ENGINEERING AGARTALA</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

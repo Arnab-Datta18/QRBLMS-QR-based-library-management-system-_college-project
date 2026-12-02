@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   Alert,
   Image,
   RefreshControl,
+  Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,10 +28,20 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 
-import { getDashboard, changePassword, getFullImageUrl, uploadAvatar } from '../api/client';
+import {
+  getDashboard,
+  changePassword,
+  getFullImageUrl,
+  uploadAvatar,
+  updateStudentProfile,
+} from '../api/client';
 import { getStudentId, clearTokens } from '../api/auth';
 import { unregisterPushNotificationsAsync } from '../utils/pushNotifications';
 import { ProfileSkeleton, ErrorState, withMinimumDelay } from '../components/Skeleton';
+import HeaderAvatarButton from '../components/HeaderAvatarButton';
+import DarkModeSwitch from '../components/DarkModeSwitch';
+import { useTheme } from '../context/ThemeContext';
+import { useStudentProfile } from '../context/StudentProfileContext';
 
 const C = {
   primary: '#C81E27',
@@ -75,6 +86,8 @@ interface ProfileProps {
 export default function Profile({ navigation, onLogout }: ProfileProps) {
   const nav = navigation || useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { isDark, colors, toggleTheme } = useTheme();
+  const { syncFromPayload, clearProfile } = useStudentProfile();
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_500Medium,
@@ -88,6 +101,11 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
+  // Editable contact fields
+  const [emailInput, setEmailInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [savingContact, setSavingContact] = useState(false);
+
   // Password fields
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -99,18 +117,50 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   const [submittingPassword, setSubmittingPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Toast feedback
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTranslateY = useRef(new Animated.Value(-16)).current;
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hideToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    Animated.parallel([
+      Animated.timing(toastOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+      Animated.timing(toastTranslateY, { toValue: -16, duration: 180, useNativeDriver: true }),
+    ]).start(() => setToast(null));
+  }, [toastOpacity, toastTranslateY]);
+
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ type, message });
+    Animated.parallel([
+      Animated.timing(toastOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.timing(toastTranslateY, { toValue: 0, duration: 200, useNativeDriver: true }),
+    ]).start();
+    toastTimerRef.current = setTimeout(() => hideToast(), 2800);
+  }, [hideToast, toastOpacity, toastTranslateY]);
+
   const fetchProfile = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const studentId = await getStudentId();
-      if (!studentId) {
+      const sid = await getStudentId();
+      if (!sid) {
         setError('No student identity found. Please log in.');
         return;
       }
-      const res = await withMinimumDelay(getDashboard(studentId), 2000);
+      const res = await withMinimumDelay(getDashboard(sid), 2000);
       setData(res);
-      if (res?.avatar_url || res?.profile_pic_url) {
+      setEmailInput(res?.email || '');
+      setPhoneInput(res?.phone || '');
+      if (res) {
+        const synced = await syncFromPayload(res);
+        setAvatarUri(synced.avatar_url || null);
+      } else if (res?.avatar_url || res?.profile_pic_url) {
         const full = getFullImageUrl(res.avatar_url || res.profile_pic_url);
         setAvatarUri(full);
       }
@@ -120,7 +170,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncFromPayload]);
 
   useFocusEffect(
     useCallback(() => {
@@ -135,6 +185,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   const department = data?.department || 'Computer Science & Technology (CST)';
   const semester = formatSemesterFull(data?.semester || '5th Semester');
   const email = data?.email || 'student@tcea.edu.in';
+  const phone = (data?.phone || '').trim();
   const activeLoans = data?.active_loans_count ?? (data?.active_issues ? data.active_issues.length : 3);
   const totalDues = data?.total_dues ?? data?.total_fine ?? 0;
 
@@ -212,7 +263,12 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         if (uploadRes.status === 'success' && uploadRes.avatar_url) {
           const fullAvatarUrl = getFullImageUrl(uploadRes.avatar_url);
           setAvatarUri(fullAvatarUrl);
-          Alert.alert('Success', 'Profile photo updated successfully!');
+          await syncFromPayload({
+            avatar_url: fullAvatarUrl,
+            profile_pic_url: fullAvatarUrl,
+            profile_pic: fullAvatarUrl,
+          });
+          showToast('success', 'Profile photo updated across all screens.');
         } else {
           setAvatarUri(asset.uri);
         }
@@ -228,6 +284,61 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
     } catch (e) {
       console.warn('Image picker error:', e);
       Alert.alert('Notice', 'Unable to open photo gallery on this device.');
+    }
+  };
+
+  // Editable Contact Profile submission
+  const emailTrimmed = emailInput.trim();
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailTrimmed);
+  const phoneNormalized = phoneInput.replace(/[\s\-().]/g, '').trim();
+  const isPhoneValid = phoneNormalized === '' || /^\+?[0-9]{10,15}$/.test(phoneNormalized);
+
+  const handleSaveContactProfile = async () => {
+    if (!isEmailValid) {
+      Alert.alert('Invalid Email', 'Please enter a valid institutional or personal email address.');
+      return;
+    }
+    if (!isPhoneValid) {
+      Alert.alert(
+        'Invalid Phone Number',
+        'Please enter a valid 10–15 digit phone number or clear the field to remove it.'
+      );
+      return;
+    }
+
+    try {
+      setSavingContact(true);
+      const res = await updateStudentProfile(studentId, {
+        email: emailTrimmed,
+        phone: phoneNormalized,
+      });
+
+      const nextEmail = res?.email || emailTrimmed;
+      const nextPhone = res?.phone ?? phoneNormalized;
+
+      setData((prev: any) =>
+        prev ? { ...prev, email: nextEmail, phone: nextPhone } : prev
+      );
+      setEmailInput(nextEmail);
+      setPhoneInput(nextPhone);
+
+      await syncFromPayload(
+        res?.student || {
+          email: nextEmail,
+          phone: nextPhone,
+        }
+      );
+
+      showToast('success', res?.message || 'Contact details updated successfully.');
+    } catch (err: any) {
+      const errMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Unable to update profile contact details right now.';
+      showToast('error', errMsg);
+      Alert.alert('Update Failed', errMsg);
+    } finally {
+      setSavingContact(false);
     }
   };
 
@@ -286,6 +397,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             }
             try {
               await clearTokens();
+              await clearProfile();
             } catch (e) {
               console.warn('Logout error:', e);
             }
@@ -311,7 +423,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   // 2. Error state with retry
   if (error && !data) {
     return (
-      <View style={[s.loadingContainer, { backgroundColor: C.surface, justifyContent: 'center' }]}>
+      <View style={[s.loadingContainer, { backgroundColor: colors.surface, justifyContent: 'center' }]}>
         <StatusBar barStyle="light-content" />
         <ErrorState
           title="Profile Offline"
@@ -323,8 +435,50 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   }
 
   return (
-    <View style={s.container}>
+    <View style={[s.container, { backgroundColor: colors.surface }]}>
       <StatusBar barStyle="light-content" />
+
+      {toast && (
+        <Animated.View
+          style={[
+            s.toastContainer,
+            {
+              top: Math.max(insets.top + 8, 48),
+              opacity: toastOpacity,
+              transform: [{ translateY: toastTranslateY }],
+            },
+          ]}
+        >
+          <Pressable style={s.toastBody} onPress={hideToast}>
+            <View
+              style={[
+                s.toastIconWrap,
+                {
+                  backgroundColor:
+                    toast.type === 'success'
+                      ? 'rgba(16, 185, 129, 0.2)'
+                      : 'rgba(239, 68, 68, 0.2)',
+                },
+              ]}
+            >
+              <Ionicons
+                name={toast.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
+                size={18}
+                color={toast.type === 'success' ? '#10B981' : '#EF4444'}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.toastTitle}>
+                {toast.type === 'success' ? 'Profile Updated' : 'Update Notice'}
+              </Text>
+              <Text style={s.toastSub} numberOfLines={2}>
+                {toast.message}
+              </Text>
+            </View>
+            <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+          </Pressable>
+        </Animated.View>
+      )}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -340,7 +494,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         >
           {/* HEADER WITH GRADIENT & GLOW BLOBS */}
           <LinearGradient
-            colors={['#071B31', '#0B2C4D', '#1B4A7A']}
+            colors={colors.heroGradient}
             style={[s.header, { paddingTop: Math.max(insets.top + 14, 52) }]}
           >
             {/* Glow Circles */}
@@ -366,13 +520,8 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                   <View style={s.notificationDot} />
                 </Pressable>
 
-                {/* Profile Circle Icon */}
-                <LinearGradient
-                  colors={[C.tertiary, C.primary]}
-                  style={s.profileCircleBtn}
-                >
-                  <Ionicons name="person" size={20} color="#FFFFFF" />
-                </LinearGradient>
+                {/* Real Profile Avatar in Header */}
+                <HeaderAvatarButton active overrideUri={avatarUri} />
               </View>
             </View>
 
@@ -382,13 +531,13 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                 colors={['#E0533C', '#C81E27', '#FFFFFF']}
                 style={s.avatarRing}
               >
-                <View style={s.avatarInner}>
+                <View style={[s.avatarInner, { backgroundColor: colors.card }]}>
                   {uploadingAvatar ? (
                     <ActivityIndicator size="small" color={C.primary} />
                   ) : avatarUri ? (
-                    <Image source={{ uri: avatarUri }} style={s.avatarImage} />
+                    <Image source={{ uri: avatarUri }} style={s.avatarImage} resizeMode="cover" />
                   ) : (
-                    <Text style={s.avatarInitials}>{getInitials(fullName)}</Text>
+                    <Text style={[s.avatarInitials, { color: colors.textNavy }]}>{getInitials(fullName)}</Text>
                   )}
                 </View>
               </LinearGradient>
@@ -429,11 +578,11 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             {/* Two Stat Cards */}
             <View style={s.statsRow}>
               {/* Active Loans Card */}
-              <View style={s.statCard}>
-                <Text style={s.statValuePrimary}>
+              <View style={[s.statCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+                <Text style={[s.statValuePrimary, isDark && { color: colors.tertiary }]}>
                   {String(activeLoans).padStart(2, '0')}
                 </Text>
-                <Text style={s.statLabel}>Active Loans</Text>
+                <Text style={[s.statLabel, { color: colors.textSecondary }]}>Active Loans</Text>
               </View>
 
               {/* Dues Card */}
@@ -441,7 +590,10 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                 style={[
                   s.statCard,
                   {
-                    backgroundColor: totalDues > 0 ? C.softRed : C.duesTint,
+                    backgroundColor: totalDues > 0 ? colors.softRed : colors.mint,
+                    shadowColor: colors.shadowColor,
+                    borderWidth: isDark ? 1 : 0,
+                    borderColor: totalDues > 0 ? 'rgba(252,165,165,0.28)' : 'rgba(52,211,153,0.28)',
                   },
                 ]}
               >
@@ -449,19 +601,19 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                   style={[
                     s.statValueDynamic,
                     {
-                      color: totalDues > 0 ? C.primary : C.mintText,
+                      color: totalDues > 0 ? (isDark ? colors.softRedText : C.primary) : colors.mintText,
                     },
                   ]}
                 >
                   {totalDues}
                 </Text>
-                <Text style={s.statLabel}>Dues (₹)</Text>
+                <Text style={[s.statLabel, { color: colors.textSecondary }]}>Dues (₹)</Text>
               </View>
             </View>
           </LinearGradient>
 
-          {/* CARD 1: REGISTRATION RECORD */}
-          <View style={s.card}>
+          {/* CARD 1: REGISTRATION RECORD (ACADEMIC IDENTITY LOCKED) */}
+          <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             {/* Sec Head */}
             <View style={s.secHead}>
               <LinearGradient
@@ -471,22 +623,23 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                 <Ionicons name="id-card-outline" size={22} color="#FFFFFF" />
               </LinearGradient>
               <View style={{ flex: 1 }}>
-                <Text style={s.cardTitle}>Academic & Library Record</Text>
+                <Text style={[s.cardTitle, { color: colors.textNavy }]}>Academic & Library Record</Text>
               </View>
               <Pressable
                 onPress={() =>
                   Alert.alert(
                     'Academic Record Locked',
-                    'Academic details are verified from your TCEA student registration record.'
+                    'Student ID, Full Name, Course, Department, and Semester are locked as verified TCEA academic records.'
                   )
                 }
                 style={({ pressed }) => [
                   s.editPill,
+                  { backgroundColor: colors.mint },
                   pressed && { opacity: 0.75 },
                 ]}
               >
-                <Ionicons name="create-outline" size={14} color={C.mintText} />
-                <Text style={s.editPillText}>Edit</Text>
+                <Ionicons name="lock-closed-outline" size={13} color={colors.mintText} />
+                <Text style={[s.editPillText, { color: colors.mintText }]}>Verified</Text>
               </Pressable>
             </View>
 
@@ -494,71 +647,83 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             <View style={s.recordRows}>
               {/* Row 1: Student ID */}
               <View style={s.dataRow}>
-                <Text style={s.rowLabel}>Student ID</Text>
-                <View style={s.shadedIdBox}>
-                  <Text style={s.idValueText}>{studentId}</Text>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Student ID</Text>
+                <View style={[s.shadedIdBox, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
+                  <Text style={[s.idValueText, { color: colors.textNavy }]}>{studentId}</Text>
                 </View>
               </View>
 
-              <View style={s.divider} />
+              <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
               {/* Row 2: Full Name */}
               <View style={s.dataRow}>
-                <Text style={s.rowLabel}>Full Name</Text>
-                <Text style={s.rowValueText}>{fullName}</Text>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Full Name</Text>
+                <Text style={[s.rowValueText, { color: colors.textNavy }]}>{fullName}</Text>
               </View>
 
-              <View style={s.divider} />
+              <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
               {/* Row 3: Course */}
               <View style={s.dataRow}>
-                <Text style={s.rowLabel}>Course</Text>
-                <Text style={s.rowValueText}>{course}</Text>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Course</Text>
+                <Text style={[s.rowValueText, { color: colors.textNavy }]}>{course}</Text>
               </View>
 
-              <View style={s.divider} />
+              <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
               {/* Row 4: Department */}
               <View style={s.dataRow}>
-                <Text style={s.rowLabel}>Department</Text>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Department</Text>
                 <Text
-                  style={[s.rowValueText, { textAlign: 'right', maxWidth: '64%' }]}
+                  style={[s.rowValueText, { color: colors.textNavy, textAlign: 'right', maxWidth: '64%' }]}
                 >
                   {department}
                 </Text>
               </View>
 
-              <View style={s.divider} />
+              <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
               {/* Row 5: Semester */}
               <View style={s.dataRow}>
-                <Text style={s.rowLabel}>Semester</Text>
-                <View style={s.semesterPill}>
-                  <Text style={s.semesterText}>{semester}</Text>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Semester</Text>
+                <View style={[s.semesterPill, { backgroundColor: colors.paleBlue }]}>
+                  <Text style={[s.semesterText, { color: colors.textNavy }]}>{semester}</Text>
                 </View>
               </View>
 
-              <View style={s.divider} />
+              <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
               {/* Row 6: Student Email */}
               <View style={s.dataRow}>
-                <Text style={s.rowLabel}>Student email</Text>
-                <Text style={s.emailValueText}>{email}</Text>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Email Address</Text>
+                <Text style={[s.emailValueText, { color: isDark ? colors.softRedText : C.primary, maxWidth: '62%' }]} numberOfLines={1}>
+                  {email}
+                </Text>
+              </View>
+
+              <View style={[s.divider, { backgroundColor: colors.divider }]} />
+
+              {/* Row 7: Phone Number */}
+              <View style={s.dataRow}>
+                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Phone Number</Text>
+                <Text style={[s.rowValueText, { color: phone ? colors.textNavy : colors.mutedSoft }]}>
+                  {phone || 'Not set'}
+                </Text>
               </View>
             </View>
 
             {/* Authenticated by Registrar Box */}
-            <View style={s.registrarBox}>
-              <View style={s.shieldTile}>
+            <View style={[s.registrarBox, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
+              <View style={[s.shieldTile, { backgroundColor: colors.card, shadowColor: colors.shadowColor }]}>
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={20}
-                  color={C.navy}
+                  color={colors.textNavy}
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.registrarTitle}>Authenticated by Registrar</Text>
-                <Text style={s.registrarSub}>Techno College of Engineering Agartala</Text>
+                <Text style={[s.registrarTitle, { color: colors.textNavy }]}>Authenticated by Registrar</Text>
+                <Text style={[s.registrarSub, { color: colors.muted }]}>Techno College of Engineering Agartala</Text>
               </View>
               <View style={s.checkCircle}>
                 <Ionicons name="checkmark" size={15} color="#FFFFFF" />
@@ -566,15 +731,137 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             </View>
           </View>
 
-          {/* CARD 2: ACCOUNT SECURITY */}
-          <View style={s.card}>
+          {/* CARD 2: EDITABLE CONTACT DETAILS */}
+          <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.secHead}>
-              <View style={[s.iconTile, { backgroundColor: C.softRed }]}>
-                <Ionicons name="lock-closed" size={22} color={C.primary} />
+              <View style={[s.iconTile, { backgroundColor: colors.indigoBg }]}>
+                <Ionicons name="mail-outline" size={22} color={colors.indigoText} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.cardTitle}>Change Portal Password</Text>
-                <Text style={s.cardSub}>
+                <Text style={[s.cardTitle, { color: colors.textNavy }]}>Contact Information</Text>
+                <Text style={[s.cardSub, { color: colors.muted }]}>
+                  Update your email address & optional mobile number
+                </Text>
+              </View>
+            </View>
+
+            <View style={s.passwordForm}>
+              <View style={s.inputGroup}>
+                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>Email Address</Text>
+                <View
+                  style={[
+                    s.inputField,
+                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
+                    focusedField === 'email' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
+                  ]}
+                >
+                  <Ionicons
+                    name="at-outline"
+                    size={18}
+                    color={focusedField === 'email' ? C.primary : colors.mutedSoft}
+                    style={{ marginRight: 10 }}
+                  />
+                  <TextInput
+                    style={[s.textInput, { color: colors.text }]}
+                    placeholder="student@tcea.edu.in"
+                    placeholderTextColor={colors.mutedSoft}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    value={emailInput}
+                    onChangeText={setEmailInput}
+                    onFocus={() => setFocusedField('email')}
+                    onBlur={() => setFocusedField(null)}
+                  />
+                </View>
+                {emailInput.trim().length > 0 && !isEmailValid && (
+                  <Text style={s.validationHint}>Enter a valid email address (e.g. name@domain.com).</Text>
+                )}
+              </View>
+
+              <View style={s.inputGroup}>
+                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>
+                  Phone Number <Text style={{ color: colors.mutedSoft, fontSize: 12 }}>(Optional)</Text>
+                </Text>
+                <View
+                  style={[
+                    s.inputField,
+                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
+                    focusedField === 'phone' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
+                  ]}
+                >
+                  <Ionicons
+                    name="call-outline"
+                    size={18}
+                    color={focusedField === 'phone' ? C.primary : colors.mutedSoft}
+                    style={{ marginRight: 10 }}
+                  />
+                  <TextInput
+                    style={[s.textInput, { color: colors.text }]}
+                    placeholder="Enter 10-digit mobile number (optional)"
+                    placeholderTextColor={colors.mutedSoft}
+                    keyboardType="phone-pad"
+                    maxLength={16}
+                    value={phoneInput}
+                    onChangeText={setPhoneInput}
+                    onFocus={() => setFocusedField('phone')}
+                    onBlur={() => setFocusedField(null)}
+                  />
+                  {phoneInput.length > 0 && (
+                    <Pressable
+                      onPress={() => setPhoneInput('')}
+                      style={s.eyeButton}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear phone number"
+                    >
+                      <Ionicons name="close-circle" size={19} color={colors.mutedSoft} />
+                    </Pressable>
+                  )}
+                </View>
+                {!isPhoneValid && (
+                  <Text style={s.validationHint}>Enter 10–15 digits or leave empty to clear.</Text>
+                )}
+              </View>
+
+              <Pressable
+                onPress={handleSaveContactProfile}
+                disabled={savingContact}
+                style={({ pressed }) => [
+                  s.saveProfileBtn,
+                  pressed && { transform: [{ scale: 0.98 }] },
+                  savingContact && { opacity: 0.8 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Save Profile"
+              >
+                <LinearGradient
+                  colors={['#0B2C4D', '#1B4A7A']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={s.changePasswordGradient}
+                >
+                  {savingContact ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="save-outline" size={20} color="#FFFFFF" />
+                      <Text style={s.changePasswordText}>Save Profile</Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* CARD 3: ACCOUNT SECURITY */}
+          <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+            <View style={s.secHead}>
+              <View style={[s.iconTile, { backgroundColor: colors.softRed }]}>
+                <Ionicons name="lock-closed" size={22} color={isDark ? colors.softRedText : C.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.cardTitle, { color: colors.textNavy }]}>Change Portal Password</Text>
+                <Text style={[s.cardSub, { color: colors.muted }]}>
                   Update your student library portal password
                 </Text>
               </View>
@@ -584,17 +871,18 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             <View style={s.passwordForm}>
               {/* Field 1: Current Password */}
               <View style={s.inputGroup}>
-                <Text style={s.inputLabel}>Current Password</Text>
+                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>Current Password</Text>
                 <View
                   style={[
                     s.inputField,
-                    focusedField === 'current' && s.inputFieldFocused,
+                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
+                    focusedField === 'current' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
                   ]}
                 >
                   <TextInput
-                    style={s.textInput}
+                    style={[s.textInput, { color: colors.text }]}
                     placeholder="Enter current password"
-                    placeholderTextColor={C.placeholder}
+                    placeholderTextColor={colors.mutedSoft}
                     secureTextEntry={!showCurrent}
                     value={currentPassword}
                     onChangeText={setCurrentPassword}
@@ -609,7 +897,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                     <Ionicons
                       name={showCurrent ? 'eye-off-outline' : 'eye-outline'}
                       size={20}
-                      color={focusedField === 'current' ? C.primary : C.placeholder}
+                      color={focusedField === 'current' ? C.primary : colors.mutedSoft}
                     />
                   </Pressable>
                 </View>
@@ -617,19 +905,20 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
               {/* Field 2: New Password */}
               <View style={s.inputGroup}>
-                <Text style={s.inputLabel}>
-                  New Password <Text style={{ color: C.primary, fontSize: 12 }}>(min. 8 characters)</Text>
+                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>
+                  New Password <Text style={{ color: isDark ? colors.softRedText : C.primary, fontSize: 12 }}>(min. 8 characters)</Text>
                 </Text>
                 <View
                   style={[
                     s.inputField,
-                    focusedField === 'new' && s.inputFieldFocused,
+                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
+                    focusedField === 'new' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
                   ]}
                 >
                   <TextInput
-                    style={s.textInput}
+                    style={[s.textInput, { color: colors.text }]}
                     placeholder="Enter new password"
-                    placeholderTextColor={C.placeholder}
+                    placeholderTextColor={colors.mutedSoft}
                     secureTextEntry={!showNew}
                     value={newPassword}
                     onChangeText={setNewPassword}
@@ -644,7 +933,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                     <Ionicons
                       name={showNew ? 'eye-off-outline' : 'eye-outline'}
                       size={20}
-                      color={focusedField === 'new' ? C.primary : C.placeholder}
+                      color={focusedField === 'new' ? C.primary : colors.mutedSoft}
                     />
                   </Pressable>
                 </View>
@@ -652,17 +941,18 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
               {/* Field 3: Confirm New Password */}
               <View style={s.inputGroup}>
-                <Text style={s.inputLabel}>Confirm New Password</Text>
+                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>Confirm New Password</Text>
                 <View
                   style={[
                     s.inputField,
-                    focusedField === 'confirm' && s.inputFieldFocused,
+                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
+                    focusedField === 'confirm' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
                   ]}
                 >
                   <TextInput
-                    style={s.textInput}
+                    style={[s.textInput, { color: colors.text }]}
                     placeholder="Re-enter new password"
-                    placeholderTextColor={C.placeholder}
+                    placeholderTextColor={colors.mutedSoft}
                     secureTextEntry={!showConfirm}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
@@ -677,7 +967,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                     <Ionicons
                       name={showConfirm ? 'eye-off-outline' : 'eye-outline'}
                       size={20}
-                      color={focusedField === 'confirm' ? C.primary : C.placeholder}
+                      color={focusedField === 'confirm' ? C.primary : colors.mutedSoft}
                     />
                   </Pressable>
                 </View>
@@ -712,15 +1002,15 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             </View>
           </View>
 
-          {/* CARD 3: SESSION & SIGN OUT */}
-          <View style={s.card}>
+          {/* CARD 4: SESSION & SIGN OUT */}
+          <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.secHead}>
-              <View style={[s.iconTile, { backgroundColor: C.softRed }]}>
-                <Ionicons name="log-out-outline" size={22} color={C.primary} />
+              <View style={[s.iconTile, { backgroundColor: colors.softRed }]}>
+                <Ionicons name="log-out-outline" size={22} color={isDark ? colors.softRedText : C.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.cardTitle}>Sign Out</Text>
-                <Text style={s.cardSub}>
+                <Text style={[s.cardTitle, { color: colors.textNavy }]}>Sign Out</Text>
+                <Text style={[s.cardSub, { color: colors.muted }]}>
                   Log out of your library account on this device
                 </Text>
               </View>
@@ -730,13 +1020,52 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
               onPress={handleLogoutConfirm}
               style={({ pressed }) => [
                 s.logoutBtn,
+                { backgroundColor: isDark ? colors.softRed : '#FFF8F7', borderColor: isDark ? 'rgba(252,165,165,0.45)' : C.primary },
                 pressed && { transform: [{ scale: 0.97 }] },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Log out of account"
             >
-              <Ionicons name="log-out-outline" size={20} color={C.primary} />
-              <Text style={s.logoutBtnText}>Log Out of Account</Text>
+              <Ionicons name="log-out-outline" size={20} color={isDark ? colors.softRedText : C.primary} />
+              <Text style={[s.logoutBtnText, { color: isDark ? colors.softRedText : C.primary }]}>Log Out of Account</Text>
+            </Pressable>
+          </View>
+
+          {/* CARD 5: SETTINGS (DIRECTLY BELOW SIGN OUT) */}
+          <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+            <View style={s.secHead}>
+              <View style={[s.iconTile, { backgroundColor: colors.paleBlue }]}>
+                <Ionicons name="settings-outline" size={22} color={colors.textNavy} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.cardTitle, { color: colors.textNavy }]}>Settings</Text>
+                <Text style={[s.cardSub, { color: colors.muted }]}>
+                  Customize appearance and portal preferences
+                </Text>
+              </View>
+            </View>
+
+            <Pressable
+              onPress={toggleTheme}
+              style={[s.settingRow, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}
+              accessibilityRole="switch"
+              accessibilityLabel="Dark Mode setting"
+              accessibilityState={{ checked: isDark }}
+            >
+              <View style={[s.settingIconWrap, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.22)' : '#FFFFFF' }]}>
+                <Ionicons
+                  name={isDark ? 'moon' : 'sunny-outline'}
+                  size={20}
+                  color={isDark ? colors.indigoText : '#E2261D'}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.settingTitle, { color: colors.textNavy }]}>Dark Mode</Text>
+                <Text style={[s.settingSub, { color: colors.muted }]}>
+                  {isDark ? 'Dark theme active' : 'Light theme active'}
+                </Text>
+              </View>
+              <DarkModeSwitch value={isDark} onToggle={toggleTheme} />
             </Pressable>
           </View>
         </ScrollView>
@@ -1203,5 +1532,90 @@ const s = StyleSheet.create({
     fontSize: 15.5,
     fontFamily: 'PlusJakartaSans_700Bold',
     color: C.primary,
+  },
+  saveProfileBtn: {
+    height: 54,
+    borderRadius: 999,
+    marginTop: 6,
+    overflow: 'hidden',
+    shadowColor: '#0B2C4D',
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  validationHint: {
+    fontSize: 11.5,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    color: C.primary,
+    marginTop: 5,
+    marginLeft: 6,
+  },
+  settingRow: {
+    marginTop: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  settingIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingTitle: {
+    fontSize: 15,
+    fontFamily: 'PlusJakartaSans_700Bold',
+  },
+  settingSub: {
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    marginTop: 2,
+  },
+  toastContainer: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    zIndex: 9999,
+    shadowColor: '#071B31',
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
+  },
+  toastBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#071B31',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    width: '100%',
+  },
+  toastIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toastTitle: {
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontSize: 13.5,
+    color: '#FFFFFF',
+  },
+  toastSub: {
+    fontFamily: 'PlusJakartaSans_500Medium',
+    fontSize: 12,
+    color: '#C9D6E8',
+    marginTop: 1,
   },
 });

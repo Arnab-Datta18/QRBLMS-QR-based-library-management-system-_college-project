@@ -14,6 +14,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { useTheme } from '../context/ThemeContext';
 
 // Exact TCEA college seal logo asset used in Login.tsx
 const TCEA_LOGO = require('../assets/logo.png');
@@ -50,6 +51,7 @@ export default function NotificationCategoryCard({
   notification,
   onClose,
 }: NotificationCategoryCardProps) {
+  const { isDark, colors } = useTheme();
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_500Medium,
     PlusJakartaSans_700Bold,
@@ -60,11 +62,6 @@ export default function NotificationCategoryCard({
   const data = notification.data || notification.meta || {};
 
   // Determine theme category
-  // Theme 1: overdue, due
-  // Theme 2: fine, security
-  // Theme 3: issued, returned, renewed, reserve
-  // Theme 4: paper, book, academic
-  // Theme 5: notice, broadcast
   const isTheme1 = type === 'overdue' || type === 'due';
   const isTheme2 = type === 'fine' || type === 'security';
   const isTheme3 =
@@ -80,20 +77,20 @@ export default function NotificationCategoryCard({
     ? 'rgba(255,255,255,0.35)'
     : isTheme5
     ? 'rgba(217,119,6,0.35)'
-    : '#DDE3F3';
+    : colors.cardBorder;
 
   // Header App label color & time color
   const headerLabelColor = isTheme1 || isTheme4
     ? '#FFFFFF'
     : isTheme5
-    ? '#7A4A0A'
-    : '#374151';
+    ? (isDark ? '#FDE68A' : '#7A4A0A')
+    : colors.textSecondary;
 
   const headerTimeColor = isTheme1 || isTheme4
     ? 'rgba(255,255,255,0.85)'
     : isTheme5
-    ? '#7A4A0A'
-    : '#4B5563';
+    ? (isDark ? '#FDE68A' : '#7A4A0A')
+    : colors.muted;
 
   const renderCardContent = () => {
     // ----------------------------------------------------
@@ -154,7 +151,7 @@ export default function NotificationCategoryCard({
       const rightChipText = data.chipText || (isSecurity ? 'Security' : (data.amount ? `+ ₹${data.amount}` : '+ ₹10'));
 
       return (
-        <View style={[s.cardOuter, s.whiteCard]}>
+        <View style={[s.cardOuter, { backgroundColor: colors.card, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
           {/* Header Row */}
           <View style={s.headerRow}>
             <View style={[s.logoCircle, { borderColor: logoBorderColor }]}>
@@ -170,17 +167,17 @@ export default function NotificationCategoryCard({
 
           {/* Content Row */}
           <View style={s.contentRow}>
-            <View style={[s.iconTile, { backgroundColor: '#FDE7E4' }]}>
-              <Ionicons name={iconName} size={23} color="#C81E27" />
+            <View style={[s.iconTile, { backgroundColor: colors.softRed }]}>
+              <Ionicons name={iconName} size={23} color={isDark ? colors.softRedText : '#C81E27'} />
             </View>
             <View style={s.textBlock}>
               <View style={s.theme2TitleRow}>
-                <Text style={[s.titleText, { color: '#111827', flex: 1 }]}>{title}</Text>
-                <View style={s.theme2RightChip}>
-                  <Text style={s.theme2RightChipText}>{rightChipText}</Text>
+                <Text style={[s.titleText, { color: colors.text, flex: 1 }]}>{title}</Text>
+                <View style={[s.theme2RightChip, { backgroundColor: colors.softRed }]}>
+                  <Text style={[s.theme2RightChipText, { color: isDark ? colors.softRedText : '#C81E27' }]}>{rightChipText}</Text>
                 </View>
               </View>
-              <Text style={[s.bodyText, { color: '#6B7280' }]}>{desc}</Text>
+              <Text style={[s.bodyText, { color: colors.muted }]}>{desc}</Text>
             </View>
           </View>
         </View>
@@ -210,7 +207,7 @@ export default function NotificationCategoryCard({
       }
 
       return (
-        <View style={[s.cardOuter, s.whiteCard]}>
+        <View style={[s.cardOuter, { backgroundColor: colors.card, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
           {/* Header Row */}
           <View style={s.headerRow}>
             <View style={[s.logoCircle, { borderColor: logoBorderColor }]}>
@@ -226,20 +223,20 @@ export default function NotificationCategoryCard({
 
           {/* Content Row */}
           <View style={s.contentRow}>
-            <View style={[s.iconTile, { backgroundColor: '#D9F5E8' }]}>
-              <Ionicons name={iconName} size={23} color="#0F7A4B" />
+            <View style={[s.iconTile, { backgroundColor: colors.mint }]}>
+              <Ionicons name={iconName} size={23} color={colors.mintText} />
             </View>
             <View style={s.textBlock}>
-              <Text style={[s.titleText, { color: '#111827' }]}>{title}</Text>
-              <Text style={[s.bodyText, { color: '#6B7280' }]}>{desc}</Text>
+              <Text style={[s.titleText, { color: colors.text }]}>{title}</Text>
+              <Text style={[s.bodyText, { color: colors.muted }]}>{desc}</Text>
             </View>
           </View>
 
           {/* Dashed Receipt Strip */}
-          <View style={s.dashedReceiptStrip}>
-            <Text style={s.dashedStripLabel}>{stripLabel}</Text>
-            <View style={s.dashedStripChip}>
-              <Text style={s.dashedStripChipText}>{stripChip}</Text>
+          <View style={[s.dashedReceiptStrip, { borderTopColor: colors.cardBorder }]}>
+            <Text style={[s.dashedStripLabel, { color: colors.muted }]}>{stripLabel}</Text>
+            <View style={[s.dashedStripChip, { backgroundColor: colors.mint }]}>
+              <Text style={[s.dashedStripChipText, { color: colors.mintText }]}>{stripChip}</Text>
             </View>
           </View>
         </View>
@@ -298,8 +295,8 @@ export default function NotificationCategoryCard({
 
     return (
       <LinearGradient
-        colors={['#FFF1DB', '#FFDFA8']}
-        style={s.cardOuter}
+        colors={isDark ? ['#3B2608', '#4F320A'] : ['#FFF1DB', '#FFDFA8']}
+        style={[s.cardOuter, isDark && { borderWidth: 1, borderColor: 'rgba(251,191,36,0.3)' }]}
       >
         {/* Header Row */}
         <View style={s.headerRow}>
@@ -320,11 +317,11 @@ export default function NotificationCategoryCard({
             <Ionicons name="megaphone-outline" size={23} color="#FFFFFF" />
           </View>
           <View style={s.textBlock}>
-            <Text style={[s.titleText, { color: '#4A2C05' }]}>{title}</Text>
-            <Text style={[s.bodyText, { color: '#6B4208' }]}>{desc}</Text>
-            <View style={s.theme5Chip}>
-              <Ionicons name="people-outline" size={13} color="#7A4A0A" />
-              <Text style={s.theme5ChipText}>{broadcastLabel}</Text>
+            <Text style={[s.titleText, { color: isDark ? '#FEF3C7' : '#4A2C05' }]}>{title}</Text>
+            <Text style={[s.bodyText, { color: isDark ? '#FDE68A' : '#6B4208' }]}>{desc}</Text>
+            <View style={[s.theme5Chip, isDark && { backgroundColor: 'rgba(251,191,36,0.18)' }]}>
+              <Ionicons name="people-outline" size={13} color={isDark ? '#FDE68A' : '#7A4A0A'} />
+              <Text style={[s.theme5ChipText, isDark && { color: '#FDE68A' }]}>{broadcastLabel}</Text>
             </View>
           </View>
         </View>

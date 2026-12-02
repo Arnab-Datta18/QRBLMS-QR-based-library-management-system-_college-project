@@ -27,6 +27,8 @@ import {
   markAllNotificationsRead,
 } from '../api/client';
 import { NotificationsSkeleton, ErrorState, withMinimumDelay } from '../components/Skeleton';
+import HeaderAvatarButton from '../components/HeaderAvatarButton';
+import { useTheme } from '../context/ThemeContext';
 
 // Color tokens strictly adhering to TCEA Library Design Spec
 const C = {
@@ -308,6 +310,7 @@ const GROUPS: NotificationGroup[] = ['Today', 'Yesterday', 'Earlier'];
 export default function NotificationsScreen({ navigation: propNav }: any) {
   const navigation = propNav || useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_500Medium,
@@ -408,7 +411,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
   // 2. Error state with retry
   if (error && notifications.length === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.surface, justifyContent: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: colors.surface, justifyContent: 'center' }}>
         <StatusBar barStyle="light-content" />
         <ErrorState
           title="Notifications Offline"
@@ -420,7 +423,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
   }
 
   return (
-    <View style={s.screen}>
+    <View style={[s.screen, { backgroundColor: colors.surface }]}>
       <StatusBar barStyle="light-content" />
 
       <ScrollView
@@ -432,7 +435,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
       >
         {/* HEADER BLOCK */}
         <LinearGradient
-          colors={[C.navyDeep, C.navy, C.navyLight]}
+          colors={colors.heroGradient}
           style={[s.header, { paddingTop: insets.top + 12 }]}
         >
           {/* Glow Blobs */}
@@ -455,16 +458,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
               <Text style={s.brandSub}>Notifications</Text>
             </View>
 
-            <Pressable
-              onPress={() => navigation.navigate('Profile')}
-              style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.94 : 1 }] }]}
-              accessibilityRole="button"
-              accessibilityLabel="Profile"
-            >
-              <LinearGradient colors={[C.tertiary, C.primary]} style={s.roundBtn}>
-                <Ionicons name="person" size={20} color="#FFFFFF" />
-              </LinearGradient>
-            </Pressable>
+            <HeaderAvatarButton onPress={() => navigation.navigate('Profile')} />
           </View>
 
           {/* Title Row with Coral Bar */}
@@ -482,22 +476,22 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
           <View style={s.segmentedTrack}>
             <Pressable
               onPress={() => setFilter('all')}
-              style={[s.segmentBtn, filter === 'all' && s.segmentBtnActive]}
+              style={[s.segmentBtn, filter === 'all' && [s.segmentBtnActive, { backgroundColor: isDark ? colors.cardElevated : '#FFFFFF' }]]}
               accessibilityRole="button"
               accessibilityState={{ selected: filter === 'all' }}
             >
-              <Text style={[s.segmentText, filter === 'all' ? s.segmentTextActive : s.segmentTextInactive]}>
+              <Text style={[s.segmentText, filter === 'all' ? [s.segmentTextActive, isDark && { color: '#FFFFFF' }] : s.segmentTextInactive]}>
                 All
               </Text>
             </Pressable>
 
             <Pressable
               onPress={() => setFilter('unread')}
-              style={[s.segmentBtn, filter === 'unread' && s.segmentBtnActive]}
+              style={[s.segmentBtn, filter === 'unread' && [s.segmentBtnActive, { backgroundColor: isDark ? colors.cardElevated : '#FFFFFF' }]]}
               accessibilityRole="button"
               accessibilityState={{ selected: filter === 'unread' }}
             >
-              <Text style={[s.segmentText, filter === 'unread' ? s.segmentTextActive : s.segmentTextInactive]}>
+              <Text style={[s.segmentText, filter === 'unread' ? [s.segmentTextActive, isDark && { color: '#FFFFFF' }] : s.segmentTextInactive]}>
                 Unread ({unreadCount})
               </Text>
             </Pressable>
@@ -506,19 +500,19 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
 
         {/* ACTION ROW */}
         <View style={s.actionRow}>
-          <Text style={s.actionCount}>
+          <Text style={[s.actionCount, { color: colors.textSecondary }]}>
             {shown.length} {shown.length === 1 ? 'notification' : 'notifications'}
           </Text>
 
           {unreadCount > 0 && (
             <Pressable
               onPress={handleMarkAllRead}
-              style={({ pressed }) => [s.markAllPill, pressed && { opacity: 0.8 }]}
+              style={({ pressed }) => [s.markAllPill, { backgroundColor: colors.mint }, pressed && { opacity: 0.8 }]}
               accessibilityRole="button"
               accessibilityLabel="Mark all read"
             >
-              <Ionicons name="checkmark-done" size={15} color={C.mintText} />
-              <Text style={s.markAllText}>Mark all read</Text>
+              <Ionicons name="checkmark-done" size={15} color={colors.mintText} />
+              <Text style={[s.markAllText, { color: colors.mintText }]}>Mark all read</Text>
             </Pressable>
           )}
         </View>
@@ -526,13 +520,13 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
         {/* NOTIFICATION GROUPS OR EMPTY STATE */}
         {shown.length === 0 ? (
           <View style={s.emptyContainer}>
-            <View style={s.emptyTile}>
-              <Ionicons name="notifications-off-outline" size={34} color={C.navy} />
+            <View style={[s.emptyTile, { backgroundColor: colors.paleBlue }]}>
+              <Ionicons name="notifications-off-outline" size={34} color={colors.textNavy} />
             </View>
-            <Text style={s.emptyTitle}>
+            <Text style={[s.emptyTitle, { color: colors.text }]}>
               {filter === 'unread' ? 'No unread notifications' : 'No notifications'}
             </Text>
-            <Text style={s.emptySub}>
+            <Text style={[s.emptySub, { color: colors.muted }]}>
               New alerts about your loans and papers will show up here.
             </Text>
           </View>
@@ -543,8 +537,8 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
 
             return (
               <View key={group}>
-                <Text style={s.groupHeader}>{group.toUpperCase()}</Text>
-                <View style={s.card}>
+                <Text style={[s.groupHeader, { color: colors.textSecondary }]}>{group.toUpperCase()}</Text>
+                <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
                   {groupItems.map((item, index) => {
                     const typeConfig = TYPES[item.type] || TYPES.notice;
                     const isLast = index === groupItems.length - 1;
@@ -555,8 +549,8 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                           onPress={() => handlePressRow(item)}
                           style={({ pressed }) => [
                             s.row,
-                            item.unread ? s.rowUnread : s.rowRead,
-                            pressed && s.rowPressed,
+                            { backgroundColor: item.unread ? colors.unreadTint : colors.card },
+                            pressed && { backgroundColor: colors.pressedRow },
                           ]}
                           accessibilityRole="button"
                           accessibilityLabel={item.title}
@@ -565,8 +559,8 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                           {item.unread && <View style={s.unreadSpine} />}
 
                           {/* 46x46 Rounded-Square Tile */}
-                          <View style={[s.iconTile, { backgroundColor: typeConfig.bg }]}>
-                            <Ionicons name={typeConfig.icon} size={22} color={typeConfig.fg} />
+                          <View style={[s.iconTile, { backgroundColor: isDark ? colors.paleBlue : typeConfig.bg }]}>
+                            <Ionicons name={typeConfig.icon} size={22} color={isDark ? (typeConfig.fg === C.navy ? '#93C5FD' : typeConfig.fg) : typeConfig.fg} />
                           </View>
 
                           {/* Content Column */}
@@ -575,16 +569,17 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                               <Text
                                 style={[
                                   s.rowTitle,
+                                  { color: colors.text },
                                   item.unread ? s.rowTitleUnread : s.rowTitleRead,
                                 ]}
                                 numberOfLines={1}
                               >
                                 {item.title}
                               </Text>
-                              <Text style={s.rowTime}>{item.time}</Text>
+                              <Text style={[s.rowTime, { color: colors.mutedSoft }]}>{item.time}</Text>
                             </View>
                             <Text
-                              style={[s.rowDesc, item.unread && s.rowDescUnreadPadding]}
+                              style={[s.rowDesc, { color: colors.muted }, item.unread && s.rowDescUnreadPadding]}
                               numberOfLines={2}
                             >
                               {item.desc}
@@ -596,7 +591,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                         </Pressable>
 
                         {/* Divider between items in same card */}
-                        {!isLast && <View style={s.divider} />}
+                        {!isLast && <View style={[s.divider, { backgroundColor: colors.divider }]} />}
                       </View>
                     );
                   })}
@@ -615,7 +610,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
         onRequestClose={() => setSelectedNotification(null)}
       >
         <Pressable
-          style={s.modalBackdrop}
+          style={[s.modalBackdrop, { backgroundColor: colors.modalBackdrop }]}
           onPress={() => setSelectedNotification(null)}
         >
           <Pressable

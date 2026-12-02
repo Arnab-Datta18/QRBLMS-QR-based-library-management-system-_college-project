@@ -12,6 +12,8 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { getPyqs, baseURL } from '../api/client';
 import { getStudentId } from '../api/auth';
 import { AcademicsSkeleton, ErrorState, withMinimumDelay } from '../components/Skeleton';
+import HeaderAvatarButton from '../components/HeaderAvatarButton';
+import { useTheme } from '../context/ThemeContext';
 
 const C = {
   primary: '#C81E27', tertiary: '#E0533C', navy: '#0B2C4D', navyDeep: '#071B31',
@@ -22,6 +24,7 @@ const C = {
 export default function AcademicsScreen({ navigation: propNav }: any) {
   const navigation = propNav || useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const [loaded] = useFonts({ PlusJakartaSans_500Medium, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold, JetBrainsMono_700Bold });
   
   const [query, setQuery] = useState('');
@@ -129,7 +132,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
   // 2. Error state with retry
   if (error && papers.length === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.surface, justifyContent: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: colors.surface, justifyContent: 'center' }}>
         <StatusBar barStyle="light-content" />
         <ErrorState
           title="Question Paper Archives Unavailable"
@@ -141,7 +144,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.surface }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <StatusBar barStyle="light-content" />
       <ScrollView 
         contentContainerStyle={{ paddingBottom: 130 }} 
@@ -150,7 +153,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
         refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchPYQs} tintColor="#fff" />}
       >
         {/* Colourful header */}
-        <LinearGradient colors={[C.navyDeep, C.navy, '#1B4A7A']} style={[s.header, { paddingTop: insets.top + 12 }]}>
+        <LinearGradient colors={colors.heroGradient} style={[s.header, { paddingTop: insets.top + 12 }]}>
           <View style={[s.blob, { width: 220, height: 220, top: -70, right: -60, backgroundColor: C.primary, opacity: 0.35 }]} />
           <View style={[s.blob, { width: 140, height: 140, bottom: -20, left: -50, backgroundColor: C.tertiary, opacity: 0.22 }]} />
 
@@ -169,16 +172,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
                 <Ionicons name="notifications-outline" size={20} color="#fff" />
                 <View style={s.dot} />
               </Pressable>
-              <Pressable 
-                onPress={() => navigation.navigate('Profile')}
-                style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.94 : 1 }] }]}
-                accessibilityRole="button"
-                accessibilityLabel="Go to Profile"
-              >
-                <LinearGradient colors={[C.tertiary, C.primary]} style={s.roundBtn}>
-                  <Ionicons name="person" size={20} color="#fff" />
-                </LinearGradient>
-              </Pressable>
+              <HeaderAvatarButton onPress={() => navigation.navigate('Profile')} />
             </View>
           </View>
 
@@ -188,14 +182,14 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
           </View>
           <Text style={s.subtitle}>TCEA Departmental Question Paper Archives</Text>
 
-          <View style={s.search}>
-            <Ionicons name="search" size={20} color={C.primary} />
+          <View style={[s.search, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+            <Ionicons name="search" size={20} color={isDark ? colors.tertiary : C.primary} />
             <TextInput
-              style={s.searchInput}
+              style={[s.searchInput, { color: colors.text }]}
               value={query}
               onChangeText={setQuery}
               placeholder="Search subject code, paper, or topics..."
-              placeholderTextColor="#5A6578"
+              placeholderTextColor={colors.mutedSoft}
               numberOfLines={1}
             />
           </View>
@@ -203,17 +197,17 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
 
         {/* List header */}
         <View style={s.listHead}>
-          <View style={s.count}><Text style={s.countText}>{list.length} Listed</Text></View>
+          <View style={[s.count, isDark && { backgroundColor: colors.paleBlue }]}><Text style={s.countText}>{list.length} Listed</Text></View>
         </View>
 
         {list.length === 0 ? (
           <View style={s.empty}>
-            <Ionicons name="document-text-outline" size={36} color="#9AA3B5" />
-            <Text style={s.emptyText}>No papers found. Try a different search.</Text>
+            <Ionicons name="document-text-outline" size={36} color={colors.mutedSoft} />
+            <Text style={[s.emptyText, { color: colors.muted }]}>No papers found. Try a different search.</Text>
           </View>
         ) : (
           list.map((p, index) => (
-            <View key={p.paper_id ? String(p.paper_id) : `pyq-${index}`} style={s.card}>
+            <View key={p.paper_id ? String(p.paper_id) : `pyq-${index}`} style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
               <View style={s.cardTop}>
                 <LinearGradient colors={[C.tertiary, C.primary, '#A5141C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.pdf}>
                   <Ionicons name="document-text" size={30} color="#fff" />
@@ -223,20 +217,20 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
 
                 <View style={{ flex: 1 }}>
                   <View style={s.metaRow}>
-                    <View style={s.codePill}><Text style={s.codeText}>{p.subject || 'PYQ'}</Text></View>
-                    <Text style={s.year}>{p.year && p.year !== 'N/A' ? `Year ${p.year}` : 'Year 2025'}</Text>
+                    <View style={[s.codePill, { backgroundColor: colors.softRed }]}><Text style={[s.codeText, isDark && { color: colors.softRedText }]}>{p.subject || 'PYQ'}</Text></View>
+                    <Text style={[s.year, { color: colors.textSecondary }]}>{p.year && p.year !== 'N/A' ? `Year ${p.year}` : 'Year 2025'}</Text>
                   </View>
-                  <Text style={s.paperTitle} numberOfLines={2}>{p.title || 'Unknown Paper'}</Text>
+                  <Text style={[s.paperTitle, { color: colors.text }]} numberOfLines={2}>{p.title || 'Unknown Paper'}</Text>
                 </View>
               </View>
 
               <View style={s.btnRow}>
                 <Pressable 
                   onPress={() => handleView(p)}
-                  style={({ pressed }) => [s.view, pressed && { backgroundColor: C.pale }]}
+                  style={({ pressed }) => [s.view, { borderColor: isDark ? colors.cardBorder : C.navy }, pressed && { backgroundColor: colors.paleBlue }]}
                 >
-                  <Ionicons name="eye-outline" size={19} color={C.navy} />
-                  <Text style={s.viewText}>View</Text>
+                  <Ionicons name="eye-outline" size={19} color={colors.textNavy} />
+                  <Text style={[s.viewText, { color: colors.textNavy }]}>View</Text>
                 </Pressable>
                 <Pressable 
                   onPress={() => handleDownload(p)}

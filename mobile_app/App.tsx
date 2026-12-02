@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, LogBox, Image, Dimensions, StatusBar, Animated, Easing } from 'react-native';
-import { NavigationContainer, DefaultTheme, useNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +27,8 @@ import Borrowed from './screens/Borrowed';
 import Profile from './screens/Profile';
 import NotificationsScreen from './screens/Notifications';
 import OfflineScreen from './components/OfflineScreen';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { StudentProfileProvider, useStudentProfile } from './context/StudentProfileContext';
 import { clearTokens, getStudentId, getSavedStudentId } from './api/auth';
 import { checkInternetConnectivity } from './utils/connectivity';
 import {
@@ -41,6 +43,7 @@ const Tab = createBottomTabNavigator();
 // Floating Tab Bar Component
 function CustomTabBar({ state, navigation }: any) {
   const [fontsLoaded] = useFonts({ PlusJakartaSans_700Bold });
+  const { colors, isDark } = useTheme();
 
   // Only render Home, Borrowed, Academics in the floating bottom pill
   const visibleRoutes = state.routes.filter(
@@ -49,7 +52,17 @@ function CustomTabBar({ state, navigation }: any) {
 
   return (
     <View style={tabStyles.container}>
-      <View style={tabStyles.pill}>
+      <View
+        style={[
+          tabStyles.pill,
+          {
+            backgroundColor: colors.tabBarBg,
+            shadowColor: colors.shadowColor,
+            borderWidth: isDark ? 1 : 0,
+            borderColor: colors.tabBarBorder,
+          },
+        ]}
+      >
         {visibleRoutes.map((route: any) => {
           // If user is on Profile screen, isFocused is false for all 3 tabs!
           const isFocused = state.routes[state.index]?.name === route.name;
@@ -82,10 +95,15 @@ function CustomTabBar({ state, navigation }: any) {
               <Ionicons 
                 name={isFocused ? iconName : `${iconName}-outline`} 
                 size={18} 
-                color={isFocused ? '#fff' : '#0B2C4D'} 
+                color={isFocused ? '#fff' : colors.tabInactiveText} 
               />
               {fontsLoaded && (
-                <Text style={[tabStyles.tabText, !isFocused && tabStyles.tabTextInactive]}>
+                <Text
+                  style={[
+                    tabStyles.tabText,
+                    !isFocused && { color: colors.tabInactiveText },
+                  ]}
+                >
                   {route.name}
                 </Text>
               )}
@@ -142,6 +160,8 @@ const tabStyles = StyleSheet.create({
 
 // Bottom Tabs setup
 function MainTabs({ navigation }: any) {
+  const { clearProfile } = useStudentProfile();
+
   const handleLogout = async () => {
     try {
       await unregisterPushNotificationsAsync();
@@ -150,6 +170,7 @@ function MainTabs({ navigation }: any) {
     }
     try {
       await clearTokens();
+      await clearProfile();
     } catch (e) {
       console.warn('Logout error:', e);
     }
@@ -181,6 +202,7 @@ function MainTabs({ navigation }: any) {
 function LoadingScreen({ fontsLoaded }: { fontsLoaded: boolean }) {
   const { width } = Dimensions.get('window');
   const logoSize = Math.min(width * 0.65, 260);
+  const { isDark, colors } = useTheme();
 
   const spinAnim = useRef(new Animated.Value(0)).current;
 
@@ -205,9 +227,9 @@ function LoadingScreen({ fontsLoaded }: { fontsLoaded: boolean }) {
   });
 
   return (
-    <View style={loadingStyles.container}>
-      <StatusBar barStyle="dark-content" />
-      <View style={[loadingStyles.logoWrapper, { width: logoSize, height: logoSize }]}>
+    <View style={[loadingStyles.container, { backgroundColor: isDark ? colors.surface : '#FFFFFF' }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View style={[loadingStyles.logoWrapper, { width: logoSize, height: logoSize, shadowColor: colors.shadowColor }]}>
         {/* Rotating outer QR ring */}
         <Animated.Image
           source={require('./assets/splash_ring.png')}
@@ -236,10 +258,10 @@ function LoadingScreen({ fontsLoaded }: { fontsLoaded: boolean }) {
         />
       </View>
 
-      <Text style={[loadingStyles.brandTitle, fontsLoaded && { fontFamily: 'PlusJakartaSans_700Bold' }]}>
+      <Text style={[loadingStyles.brandTitle, { color: colors.textNavy }, fontsLoaded && { fontFamily: 'PlusJakartaSans_700Bold' }]}>
         Techno College of Engineering Agartala
       </Text>
-      <Text style={[loadingStyles.brandSub, fontsLoaded && { fontFamily: 'PlusJakartaSans_500Medium' }]}>
+      <Text style={[loadingStyles.brandSub, { color: colors.mutedSoft }, fontsLoaded && { fontFamily: 'PlusJakartaSans_500Medium' }]}>
         QR-Based Library Management System
       </Text>
     </View>
@@ -283,10 +305,11 @@ const loadingStyles = StyleSheet.create({
   },
 });
 
-export default function App() {
+function AppRoot() {
   const navigationRef = useNavigationContainerRef();
   const [appReady, setAppReady] = useState(false);
   const [isConnected, setIsConnected] = useState<boolean | null>(null);
+  const { isDark, colors } = useTheme();
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_500Medium,
@@ -391,6 +414,25 @@ export default function App() {
     return <LoadingScreen fontsLoaded={fontsLoaded} />;
   }
 
+  const navTheme = isDark
+    ? {
+        ...DarkTheme,
+        colors: {
+          ...DarkTheme.colors,
+          background: colors.surface,
+          card: colors.card,
+          text: colors.text,
+          border: colors.cardBorder,
+        },
+      }
+    : {
+        ...DefaultTheme,
+        colors: {
+          ...DefaultTheme.colors,
+          background: colors.surface,
+        },
+      };
+
   return (
     <SafeAreaProvider>
       {isConnected === false ? (
@@ -399,7 +441,7 @@ export default function App() {
           onConnected={() => setIsConnected(true)}
         />
       ) : (
-        <NavigationContainer ref={navigationRef} theme={DefaultTheme}>
+        <NavigationContainer ref={navigationRef} theme={navTheme}>
           <Stack.Navigator initialRouteName="Login">
             {/* Login Screen (No Header) */}
             <Stack.Screen
@@ -418,5 +460,15 @@ export default function App() {
         </NavigationContainer>
       )}
     </SafeAreaProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <StudentProfileProvider>
+        <AppRoot />
+      </StudentProfileProvider>
+    </ThemeProvider>
   );
 }

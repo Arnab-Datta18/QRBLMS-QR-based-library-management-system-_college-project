@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTheme } from '../context/ThemeContext';
 
 export const withMinimumDelay = async <T,>(promise: Promise<T>, minMs = 2000): Promise<T> => {
   const start = Date.now();
@@ -42,6 +43,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
   borderRadius = 8,
   style,
 }) => {
+  const { colors } = useTheme();
   const opacity = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
@@ -70,7 +72,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
           width: width as any,
           height: height as any,
           borderRadius,
-          backgroundColor: '#D9E0EF',
+          backgroundColor: colors.skeletonBase,
           opacity,
         },
         style,
@@ -95,13 +97,14 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   onRetry,
   style,
 }) => {
+  const { colors, isDark } = useTheme();
   return (
-    <View style={[styles.errorCard, style]}>
-      <View style={styles.errorIconWrap}>
-        <Ionicons name="cloud-offline-outline" size={32} color="#C81E27" />
+    <View style={[styles.errorCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }, style]}>
+      <View style={[styles.errorIconWrap, { backgroundColor: colors.softRed }]}>
+        <Ionicons name="cloud-offline-outline" size={32} color={isDark ? colors.softRedText : '#C81E27'} />
       </View>
-      <Text style={styles.errorTitle}>{title}</Text>
-      <Text style={styles.errorMessage}>{message}</Text>
+      <Text style={[styles.errorTitle, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.errorMessage, { color: colors.muted }]}>{message}</Text>
       {onRetry && (
         <Pressable
           style={({ pressed }) => [
@@ -133,10 +136,11 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
 
 // 1. Home Skeleton
 export const HomeSkeleton: React.FC = () => {
+  const { colors } = useTheme();
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
       {/* Header Skeleton */}
-      <View style={styles.headerSkeleton}>
+      <View style={[styles.headerSkeleton, { backgroundColor: colors.navyDeep }]}>
         <View style={styles.topRow}>
           <View>
             <Skeleton width={110} height={20} borderRadius={6} />
@@ -158,7 +162,7 @@ export const HomeSkeleton: React.FC = () => {
         </View>
 
         {/* Digital Pass Card Skeleton */}
-        <View style={styles.passCardSkeleton}>
+        <View style={[styles.passCardSkeleton, { backgroundColor: colors.card }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%' }}>
             <Skeleton width={40} height={40} borderRadius={12} />
             <View style={{ flex: 1 }}>
@@ -175,14 +179,14 @@ export const HomeSkeleton: React.FC = () => {
 
       {/* Stats Row Skeleton */}
       <View style={styles.statsRow}>
-        <View style={styles.statBox}>
+        <View style={[styles.statBox, { backgroundColor: colors.card }]}>
           <Skeleton width={44} height={44} borderRadius={14} />
           <View style={{ flex: 1 }}>
             <Skeleton width={50} height={20} borderRadius={6} />
             <Skeleton width={70} height={12} borderRadius={4} style={{ marginTop: 6 }} />
           </View>
         </View>
-        <View style={styles.statBox}>
+        <View style={[styles.statBox, { backgroundColor: colors.card }]}>
           <Skeleton width={44} height={44} borderRadius={14} />
           <View style={{ flex: 1 }}>
             <Skeleton width={60} height={20} borderRadius={6} />
@@ -198,7 +202,7 @@ export const HomeSkeleton: React.FC = () => {
       </View>
 
       {[1, 2, 3].map(key => (
-        <View key={key} style={styles.bookCardSkeleton}>
+        <View key={key} style={[styles.bookCardSkeleton, { backgroundColor: colors.card }]}>
           <Skeleton width={8} height="100%" borderRadius={0} />
           <View style={{ flex: 1, padding: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -220,10 +224,11 @@ export const HomeSkeleton: React.FC = () => {
 
 // 2. Borrowed Skeleton
 export const BorrowedSkeleton: React.FC = () => {
+  const { colors } = useTheme();
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
       {/* Header Skeleton */}
-      <View style={[styles.headerSkeleton, { paddingBottom: 32 }]}>
+      <View style={[styles.headerSkeleton, { paddingBottom: 32, backgroundColor: colors.navyDeep }]}>
         <View style={styles.topRow}>
           <View>
             <Skeleton width={110} height={20} borderRadius={6} />
@@ -239,15 +244,15 @@ export const BorrowedSkeleton: React.FC = () => {
 
         {/* 3 Stat boxes */}
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={[styles.statBox, { flex: 1, padding: 12 }]}>
+          <View style={[styles.statBox, { flex: 1, padding: 12, backgroundColor: colors.card }]}>
             <Skeleton width={45} height={12} borderRadius={4} />
             <Skeleton width={35} height={24} borderRadius={6} style={{ marginTop: 6 }} />
           </View>
-          <View style={[styles.statBox, { flex: 1, padding: 12 }]}>
+          <View style={[styles.statBox, { flex: 1, padding: 12, backgroundColor: colors.card }]}>
             <Skeleton width={50} height={12} borderRadius={4} />
             <Skeleton width={30} height={24} borderRadius={6} style={{ marginTop: 6 }} />
           </View>
-          <View style={[styles.statBox, { flex: 1, padding: 12 }]}>
+          <View style={[styles.statBox, { flex: 1, padding: 12, backgroundColor: colors.card }]}>
             <Skeleton width={55} height={12} borderRadius={4} />
             <Skeleton width={35} height={24} borderRadius={6} style={{ marginTop: 6 }} />
           </View>
@@ -262,14 +267,14 @@ export const BorrowedSkeleton: React.FC = () => {
 
       {/* 2 Active Loan Cards Skeleton */}
       {[1, 2].map(key => (
-        <View key={key} style={styles.loanCardSkeleton}>
+        <View key={key} style={[styles.loanCardSkeleton, { backgroundColor: colors.card }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
             <Skeleton width={70} height={22} borderRadius={11} />
           </View>
           <Skeleton width="75%" height={18} borderRadius={6} />
           <Skeleton width="45%" height={14} borderRadius={4} style={{ marginTop: 6, marginBottom: 16 }} />
 
-          <View style={styles.dateBoxSkeleton}>
+          <View style={[styles.dateBoxSkeleton, { backgroundColor: colors.fieldBg }]}>
             <View>
               <Skeleton width={60} height={12} borderRadius={4} />
               <Skeleton width={75} height={14} borderRadius={4} style={{ marginTop: 6 }} />
@@ -298,9 +303,9 @@ export const BorrowedSkeleton: React.FC = () => {
         <Skeleton width={75} height={16} borderRadius={4} />
       </View>
 
-      <View style={[styles.loanCardSkeleton, { padding: 16 }]}>
+      <View style={[styles.loanCardSkeleton, { padding: 16, backgroundColor: colors.card }]}>
         {[1, 2, 3].map(i => (
-          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: i !== 3 ? 1 : 0, borderBottomColor: '#F3F4F6' }}>
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: i !== 3 ? 1 : 0, borderBottomColor: colors.divider }}>
             <Skeleton width={44} height={44} borderRadius={14} />
             <View style={{ flex: 1 }}>
               <Skeleton width="70%" height={15} borderRadius={4} />
@@ -316,9 +321,10 @@ export const BorrowedSkeleton: React.FC = () => {
 
 // 3. Academics Skeleton
 export const AcademicsSkeleton: React.FC = () => {
+  const { colors } = useTheme();
   return (
-    <View style={styles.container}>
-      <View style={[styles.headerSkeleton, { paddingBottom: 28 }]}>
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      <View style={[styles.headerSkeleton, { paddingBottom: 28, backgroundColor: colors.navyDeep }]}>
         <View style={styles.topRow}>
           <View>
             <Skeleton width={110} height={20} borderRadius={6} />
@@ -342,7 +348,7 @@ export const AcademicsSkeleton: React.FC = () => {
       </View>
 
       {[1, 2, 3, 4].map(key => (
-        <View key={key} style={styles.academicCardSkeleton}>
+        <View key={key} style={[styles.academicCardSkeleton, { backgroundColor: colors.card }]}>
           <View style={{ flexDirection: 'row', gap: 14 }}>
             <Skeleton width={56} height={68} borderRadius={14} />
             <View style={{ flex: 1 }}>
@@ -365,9 +371,10 @@ export const AcademicsSkeleton: React.FC = () => {
 
 // 4. Profile Skeleton
 export const ProfileSkeleton: React.FC = () => {
+  const { colors } = useTheme();
   return (
-    <View style={styles.container}>
-      <View style={[styles.headerSkeleton, { paddingBottom: 36 }]}>
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      <View style={[styles.headerSkeleton, { paddingBottom: 36, backgroundColor: colors.navyDeep }]}>
         <View style={styles.topRow}>
           <View>
             <Skeleton width={110} height={20} borderRadius={6} />
@@ -394,14 +401,14 @@ export const ProfileSkeleton: React.FC = () => {
 
       {/* Stats summary */}
       <View style={styles.statsRow}>
-        <View style={styles.statBox}>
+        <View style={[styles.statBox, { backgroundColor: colors.card }]}>
           <Skeleton width={40} height={40} borderRadius={12} />
           <View style={{ flex: 1 }}>
             <Skeleton width={40} height={18} borderRadius={4} />
             <Skeleton width={70} height={12} borderRadius={4} style={{ marginTop: 4 }} />
           </View>
         </View>
-        <View style={styles.statBox}>
+        <View style={[styles.statBox, { backgroundColor: colors.card }]}>
           <Skeleton width={40} height={40} borderRadius={12} />
           <View style={{ flex: 1 }}>
             <Skeleton width={50} height={18} borderRadius={4} />
@@ -411,10 +418,10 @@ export const ProfileSkeleton: React.FC = () => {
       </View>
 
       {/* Info card skeleton */}
-      <View style={[styles.loanCardSkeleton, { padding: 20, marginTop: 20 }]}>
+      <View style={[styles.loanCardSkeleton, { padding: 20, marginTop: 20, backgroundColor: colors.card }]}>
         <Skeleton width={140} height={18} borderRadius={4} style={{ marginBottom: 16 }} />
         {[1, 2, 3, 4].map(i => (
-          <View key={i} style={{ paddingVertical: 10, borderBottomWidth: i !== 4 ? 1 : 0, borderBottomColor: '#F3F4F6' }}>
+          <View key={i} style={{ paddingVertical: 10, borderBottomWidth: i !== 4 ? 1 : 0, borderBottomColor: colors.divider }}>
             <Skeleton width={80} height={12} borderRadius={4} />
             <Skeleton width="65%" height={16} borderRadius={4} style={{ marginTop: 6 }} />
           </View>
@@ -426,9 +433,10 @@ export const ProfileSkeleton: React.FC = () => {
 
 // 5. Notifications Skeleton
 export const NotificationsSkeleton: React.FC = () => {
+  const { colors } = useTheme();
   return (
-    <View style={styles.container}>
-      <View style={[styles.headerSkeleton, { paddingBottom: 24 }]}>
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      <View style={[styles.headerSkeleton, { paddingBottom: 24, backgroundColor: colors.navyDeep }]}>
         <View style={styles.topRow}>
           <Skeleton width={42} height={42} borderRadius={21} />
           <View style={{ alignItems: 'center' }}>
@@ -455,7 +463,7 @@ export const NotificationsSkeleton: React.FC = () => {
         <Skeleton width={80} height={16} borderRadius={4} style={{ marginBottom: 12 }} />
 
         {[1, 2, 3, 4, 5].map(key => (
-          <View key={key} style={styles.notificationCardSkeleton}>
+          <View key={key} style={[styles.notificationCardSkeleton, { backgroundColor: colors.card }]}>
             <Skeleton width={44} height={44} borderRadius={14} />
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

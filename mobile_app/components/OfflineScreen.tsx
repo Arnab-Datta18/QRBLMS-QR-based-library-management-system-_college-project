@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { checkInternetConnectivity } from '../utils/connectivity';
+import { useTheme } from '../context/ThemeContext';
 
 const C = {
   primary: '#C81E27',
@@ -107,6 +108,7 @@ export interface OfflineScreenProps {
 
 export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScreenProps) {
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const [checking, setChecking] = useState(false);
   const [retryFailed, setRetryFailed] = useState(false);
 
@@ -202,11 +204,11 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.surface }]}>
       <StatusBar barStyle="light-content" />
 
       <LinearGradient
-        colors={[C.navyDeep, C.navy, C.navyBright]}
+        colors={colors.heroGradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.hero, { paddingTop: insets.top + 26 }]}
@@ -239,10 +241,10 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
           },
         ]}
       >
-        <View style={styles.card}>
-          <View style={styles.statusPill}>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder, shadowColor: colors.shadowColor }]}>
+          <View style={[styles.statusPill, { backgroundColor: colors.indigoBg }]}>
             <View style={styles.statusDot} />
-            <Text style={[styles.statusPillText, fontBold]}>NETWORK CHECK</Text>
+            <Text style={[styles.statusPillText, { color: colors.indigoText }, fontBold]}>NETWORK CHECK</Text>
           </View>
 
           <View style={styles.radarStage}>
@@ -255,7 +257,7 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
               />
             ))}
 
-            <View style={styles.iconHaloOuter}>
+            <View style={[styles.iconHaloOuter, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
               <LinearGradient
                 colors={[C.navy, C.navyDeep]}
                 start={{ x: 0, y: 0 }}
@@ -270,8 +272,8 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
             </View>
           </View>
 
-          <Text style={[styles.heading, fontExtraBold]}>No Internet Connection</Text>
-          <Text style={[styles.subtitle, fontMedium]}>
+          <Text style={[styles.heading, { color: colors.textNavy }, fontExtraBold]}>No Internet Connection</Text>
+          <Text style={[styles.subtitle, { color: colors.muted }, fontMedium]}>
             Connect to Wi-Fi or mobile data to access the Techno College of Engineering Agartala library portal.
           </Text>
 
@@ -310,16 +312,21 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
           </Animated.View>
 
           {retryFailed ? (
-            <View style={styles.hintPill}>
-              <Ionicons name="warning-outline" size={15} color={C.primary} />
-              <Text style={[styles.hintText, fontMedium]}>
+            <View
+              style={[
+                styles.hintPill,
+                isDark && { backgroundColor: colors.softRed, borderColor: 'rgba(252,165,165,0.3)' },
+              ]}
+            >
+              <Ionicons name="warning-outline" size={15} color={isDark ? colors.softRedText : C.primary} />
+              <Text style={[styles.hintText, { color: isDark ? colors.softRedText : C.primary }, fontMedium]}>
                 Still offline — please check Wi-Fi or mobile data
               </Text>
             </View>
           ) : (
             <View style={styles.tipRow}>
-              <Ionicons name="shield-checkmark-outline" size={15} color={C.indigo} />
-              <Text style={[styles.tipText, fontMedium]}>
+              <Ionicons name="shield-checkmark-outline" size={15} color={isDark ? colors.indigoText : C.indigo} />
+              <Text style={[styles.tipText, { color: colors.mutedSoft }, fontMedium]}>
                 Saved sessions and push notifications sync automatically when online.
               </Text>
             </View>
@@ -327,10 +334,10 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
         </View>
 
         <View style={styles.footer}>
-          <Text style={[styles.footerSub, fontMedium]}>
+          <Text style={[styles.footerSub, { color: colors.mutedSoft }, fontMedium]}>
             Techno India Group  •  Approved by AICTE
           </Text>
-          <Text style={[styles.footerMain, fontBold]}>
+          <Text style={[styles.footerMain, { color: colors.textNavy }, fontBold]}>
             TECHNO COLLEGE OF ENGINEERING AGARTALA
           </Text>
         </View>

@@ -3,6 +3,7 @@ import datetime
 import os
 import io
 import json
+import re
 from flask import Blueprint, jsonify, request, current_app
 from models import (
     Student, Book, IssueRecord, Paper, Notification, RenewalRequest,
@@ -21,6 +22,60 @@ from notification_service import (
 )
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
+
+EMAIL_REGEX = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$')
+
+def _resolve_student_avatar_url(student):
+    """
+    Resolves a student's canonical avatar URL path with cache-busting timestamp when backed
+    by an uploaded file on disk (supports both mobile avatar_<id>.jpg and web filename formats).
+    """
+    if not student:
+        return None
+    canonical_sid = student.id
+    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads')
+    safe_filename = secure_filename(f"avatar_{canonical_sid}.jpg")
+    dest_path = os.path.join(upload_folder, safe_filename)
+    if os.path.exists(dest_path):
+        mtime = int(os.path.getmtime(dest_path))
+        return f"/static/uploads/{safe_filename}?t={mtime}"
+
+    raw_pic = (getattr(student, 'profile_pic_url', None) or '').strip()
+    if not raw_pic:
+        return None
+    if raw_pic.startswith(('http://', 'https://')):
+        return raw_pic
+    if raw_pic.startswith('/static/'):
+        rel_path = raw_pic.split('?', 1)[0].lstrip('/')
+        abs_path = os.path.join(current_app.root_path, rel_path)
+        if os.path.exists(abs_path) and '?' not in raw_pic:
+            return f"{raw_pic}?t={int(os.path.getmtime(abs_path))}"
+        return raw_pic
+    if raw_pic.startswith('static/'):
+        return f"/{raw_pic}"
+
+    clean_name = os.path.basename(raw_pic.split('?', 1)[0])
+    web_path = os.path.join(upload_folder, clean_name)
+    if os.path.exists(web_path):
+        return f"/static/uploads/{clean_name}?t={int(os.path.getmtime(web_path))}"
+    return f"/static/uploads/{raw_pic}"
+
+def _serialize_student_profile(student):
+    avatar_url = _resolve_student_avatar_url(student)
+    return {
+        "id": student.id,
+        "student_id": student.id,
+        "name": student.name,
+        "student_name": student.name,
+        "course": student.course or 'Diploma in Engineering',
+        "department": student.dept,
+        "semester": student.semester,
+        "email": student.email or f"{student.id.lower()}@tcea.edu.in",
+        "phone": (student.phone or "").strip(),
+        "avatar_url": avatar_url,
+        "profile_pic_url": avatar_url,
+        "profile_pic": avatar_url,
+    }
 
 def generate_tokens(student):
     secret_key = current_app.config['SECRET_KEY']
@@ -74,14 +129,7 @@ def api_login():
     return jsonify({
         "access_token": access_token,
         "refresh_token": refresh_token,
-        "student": {
-            "id": stu.id,
-            "name": stu.name,
-            "course": stu.course,
-            "department": stu.dept,
-            "semester": stu.semester,
-            "email": stu.email
-        }
+        "student": _serialize_student_profile(stu)
     }), 200
 
 @api_bp.route('/refresh', methods=['POST'])
@@ -107,7 +155,8 @@ def api_refresh():
         return jsonify({
             "access_token": access_token,
             "refresh_token": new_refresh_token,
-            "student_id": stu.id
+            "student_id": stu.id,
+            "student": _serialize_student_profile(stu)
         }), 200
     except jwt.ExpiredSignatureError:
         return jsonify({"message": "Refresh token expired"}), 401
@@ -198,12 +247,16 @@ def check_image_magic_bytes(header_bytes):
 def api_upload_avatar():
     """Securely uploads and sanitizes student avatar."""
     student_id = request.form.get('student_id')
-    if not student_id:
+    if not student_id or not str(student_id).strip():
         return jsonify({"status": "error", "message": "Missing student_id"}), 400
 
-    student = Student.query.get(student_id)
+    lookup_sid = str(student_id).strip()
+    student = Student.query.filter(
+        func.lower(func.trim(Student.id)) == func.lower(lookup_sid)
+    ).first()
     if not student:
         return jsonify({"status": "error", "message": "Student not found"}), 404
+    canonical_sid = student.id
 
     if 'avatar' not in request.files:
         return jsonify({"status": "error", "message": "No avatar file provided in form-data"}), 400
@@ -248,7 +301,7 @@ def api_upload_avatar():
         return jsonify({"status": "error", "message": "Security Error: File binary signature does not match a valid image."}), 400
 
     # 5. Deep Image Decode, Verification & Re-encode (Pillow / PIL)
-    safe_filename = secure_filename(f"avatar_{student_id}.jpg")
+    safe_filename = secure_filename(f"avatar_{canonical_sid}.jpg")
     upload_folder = os.path.join(current_app.root_path, 'static', 'uploads')
     os.makedirs(upload_folder, exist_ok=True)
     dest_path = os.path.join(upload_folder, safe_filename)
@@ -286,12 +339,14 @@ def api_upload_avatar():
         db.session.rollback()
         print(f"Error saving profile_pic_url: {e}")
 
-    log_audit(student_id, "Avatar Upload Success", f"Avatar safely uploaded and sanitized: {safe_filename}")
+    log_audit(student.id, "Avatar Upload Success", f"Avatar safely uploaded and sanitized: {safe_filename}")
 
     return jsonify({
         "status": "success",
         "message": "Avatar uploaded successfully",
-        "avatar_url": avatar_url
+        "avatar_url": avatar_url,
+        "profile_pic_url": avatar_url,
+        "profile_pic": avatar_url,
     }), 200
 
 @api_bp.route('/student/dashboard/<student_id>', methods=['GET'])
@@ -390,17 +445,7 @@ def api_student_dashboard(student_id):
     elif dept_display.upper() == "CE":
         dept_display = "Civil Engineering (CE)"
 
-    # Check for avatar file on disk
-    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads')
-    safe_filename = secure_filename(f"avatar_{canonical_sid}.jpg")
-    dest_path = os.path.join(upload_folder, safe_filename)
-
-    avatar_url = None
-    if os.path.exists(dest_path):
-        mtime = int(os.path.getmtime(dest_path))
-        avatar_url = f"/static/uploads/{safe_filename}?t={mtime}"
-    elif student.profile_pic_url:
-        avatar_url = student.profile_pic_url
+    avatar_url = _resolve_student_avatar_url(student)
 
     # Unread notifications count (daily due/overdue reminders run strictly via 8:00 AM IST cron)
     unread_notifications_count = 0
@@ -422,14 +467,80 @@ def api_student_dashboard(student_id):
         "semester": semester_display,
         "semester_num": student.semester,
         "email": student.email or f"{canonical_sid.lower()}@tcea.edu.in",
+        "phone": (student.phone or "").strip(),
         "active_loans_count": len(active_issues),
         "total_dues": total_fine,
         "total_fine": total_fine,
         "unread_notifications_count": unread_notifications_count,
         "avatar_url": avatar_url,
         "profile_pic_url": avatar_url,
+        "profile_pic": avatar_url,
         "qr_payload": f"STUDENT:{canonical_sid}",
         "active_issues": active_issues
+    }), 200
+
+@api_bp.route('/student/profile/<student_id>', methods=['PUT', 'PATCH', 'POST'])
+@api_bp.route('/student/update-profile', methods=['POST', 'PUT', 'PATCH'])
+def api_update_student_profile(student_id=None):
+    """
+    Updates mutable student contact fields (email and optional phone number).
+    Academic identity fields (student_id, name, course, dept, semester) remain locked.
+    """
+    data = request.get_json() or {}
+    raw_sid = student_id or data.get('student_id') or data.get('studentId')
+    if not raw_sid or not str(raw_sid).strip():
+        return jsonify({"status": "error", "message": "Missing student_id"}), 400
+
+    lookup_sid = str(raw_sid).strip()
+    student = Student.query.filter(
+        func.lower(func.trim(Student.id)) == func.lower(lookup_sid)
+    ).first()
+    if not student:
+        return jsonify({"status": "error", "message": "Student record not found"}), 404
+
+    if 'email' not in data and 'phone' not in data:
+        return jsonify({"status": "error", "message": "Provide email or phone to update."}), 400
+
+    if 'email' in data:
+        raw_email = data.get('email')
+        email_clean = str(raw_email).strip() if raw_email is not None else ""
+        if not email_clean or not EMAIL_REGEX.match(email_clean):
+            return jsonify({"status": "error", "message": "Please enter a valid email address."}), 400
+        student.email = email_clean
+
+    if 'phone' in data:
+        raw_phone = data.get('phone')
+        phone_text = str(raw_phone).strip() if raw_phone is not None else ""
+        if phone_text == "":
+            student.phone = None
+        else:
+            normalized_phone = re.sub(r'[\s\-().]', '', phone_text)
+            if not re.fullmatch(r'^\+?[0-9]{10,15}$', normalized_phone):
+                return jsonify({
+                    "status": "error",
+                    "message": "Please enter a valid phone number (10–15 digits) or clear it to remove."
+                }), 400
+            student.phone = normalized_phone
+
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Error updating student contact profile for {student.id}: {e}")
+        return jsonify({"status": "error", "message": f"Failed to update profile: {str(e)}"}), 500
+
+    log_audit(student.id, "Update Profile", "Updated student contact details via mobile API.")
+    profile_payload = _serialize_student_profile(student)
+
+    return jsonify({
+        "status": "success",
+        "message": "Profile updated successfully!",
+        "student": profile_payload,
+        "email": profile_payload["email"],
+        "phone": profile_payload["phone"],
+        "avatar_url": profile_payload["avatar_url"],
+        "profile_pic_url": profile_payload["profile_pic_url"],
+        "profile_pic": profile_payload["profile_pic"],
     }), 200
 
 # --- BOOK LOAN RENEWAL REQUEST ENDPOINT ---
