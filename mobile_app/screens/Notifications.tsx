@@ -98,7 +98,97 @@ export interface NotificationItem {
   group: NotificationGroup;
   unread: boolean;
   target?: 'Borrowed' | 'Academics' | 'Profile' | 'Home';
+  created_at?: string;
+  created_at_ist?: string;
 }
+
+const IST_TIMEZONE = 'Asia/Kolkata';
+
+const parseNotificationDate = (iso?: string): Date | null => {
+  if (!iso || typeof iso !== 'string') return null;
+  const trimmed = iso.trim();
+  if (!trimmed) return null;
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const parsed = new Date(hasOffset ? trimmed : `${trimmed}Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getIstCalendarKey = (date: Date): string | null => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: IST_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const map: Record<string, string> = {};
+    parts.forEach(p => {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    });
+    if (map.year && map.month && map.day) {
+      return `${map.year}-${map.month}-${map.day}`;
+    }
+  } catch {}
+  return null;
+};
+
+const formatIstClockTime = (date: Date): string => {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: IST_TIMEZONE,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(date);
+  } catch {
+    const h = date.getHours();
+    const m = String(date.getMinutes()).padStart(2, '0');
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${hour12}:${m} ${period}`;
+  }
+};
+
+const formatIstMonthDay = (date: Date): string => {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: IST_TIMEZONE,
+      month: 'short',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toDateString().slice(4, 10);
+  }
+};
+
+const formatNotificationItemForIST = (item: NotificationItem): NotificationItem => {
+  const createdDate = parseNotificationDate(item.created_at_ist || item.created_at);
+  if (!createdDate) return item;
+
+  const now = new Date();
+  const todayKey = getIstCalendarKey(now);
+  const yesterdayKey = getIstCalendarKey(new Date(now.getTime() - 86400000));
+  const itemKey = getIstCalendarKey(createdDate);
+
+  if (todayKey && yesterdayKey && itemKey) {
+    if (itemKey === todayKey) {
+      const diffSec = Math.max(0, Math.floor((now.getTime() - createdDate.getTime()) / 1000));
+      let time = formatIstClockTime(createdDate);
+      if (diffSec < 60) {
+        time = 'Just now';
+      } else if (diffSec < 3600) {
+        time = `${Math.max(1, Math.floor(diffSec / 60))}m ago`;
+      }
+      return { ...item, group: 'Today', time };
+    }
+    if (itemKey === yesterdayKey) {
+      return { ...item, group: 'Yesterday', time: `Yesterday, ${formatIstClockTime(createdDate)}` };
+    }
+    return { ...item, group: 'Earlier', time: formatIstMonthDay(createdDate) };
+  }
+
+  return item;
+};
 
 // Initial Seed Data with 11 representative items matching design spec
 const INITIAL_DATA: NotificationItem[] = [
@@ -249,7 +339,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
 
       const res = await withMinimumDelay(getNotifications(activeSid), 2000);
       if (res && res.notifications && Array.isArray(res.notifications)) {
-        setNotifications(res.notifications);
+        setNotifications(res.notifications.map(formatNotificationItemForIST));
       }
     } catch (err: any) {
       console.warn('Failed to fetch live notifications:', err);

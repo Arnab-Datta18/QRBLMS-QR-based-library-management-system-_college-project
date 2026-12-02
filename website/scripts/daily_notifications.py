@@ -169,6 +169,7 @@ def _execute_daily_notifications_core():
     if push_errors:
         print(f"  • Expo push errors: {push_errors}")
 
+    ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
     return {
         "status": "success",
         "processed_students": len(processed_students),
@@ -181,7 +182,7 @@ def _execute_daily_notifications_core():
         "push_errors": push_errors,
         "cleaned_notifications": deleted_old or 0,
         "duration_seconds": round(duration, 3),
-        "timestamp": end_time.isoformat()
+        "timestamp": end_time.replace(tzinfo=ist_tz).isoformat()
     }
 
 def run_daily_notifications(app=None):

@@ -4,7 +4,10 @@ import os
 import io
 import json
 from flask import Blueprint, jsonify, request, current_app
-from models import Student, Book, IssueRecord, Paper, Notification, RenewalRequest, DeviceToken, db, log_audit
+from models import (
+    Student, Book, IssueRecord, Paper, Notification, RenewalRequest,
+    DeviceToken, db, log_audit, IST_TZ, _to_utc_iso, _to_ist_iso,
+)
 from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -14,7 +17,6 @@ from notification_service import (
     notify_password_changed,
     notify_broadcast,
     ensure_initial_notifications,
-    sync_student_loan_notifications,
     send_expo_push,
 )
 
@@ -400,17 +402,16 @@ def api_student_dashboard(student_id):
     elif student.profile_pic_url:
         avatar_url = student.profile_pic_url
 
-    # Unread notifications count and background feed sync (also dispatches unsent reminders if device active)
+    # Unread notifications count (daily due/overdue reminders run strictly via 8:00 AM IST cron)
     unread_notifications_count = 0
     try:
         ensure_initial_notifications(canonical_sid)
-        sync_student_loan_notifications(canonical_sid, send_push=True)
         unread_notifications_count = Notification.query.filter(
             func.lower(func.trim(Notification.student_id)) == func.lower(canonical_sid),
             Notification.is_read == False
         ).count()
     except Exception as notif_err:
-        print(f"Error syncing notifications for dashboard: {notif_err}")
+        print(f"Error fetching notifications count for dashboard: {notif_err}")
 
     return jsonify({
         "student_id": canonical_sid,
@@ -556,7 +557,6 @@ def api_get_notifications(student_id):
 
     try:
         ensure_initial_notifications(canonical_sid)
-        sync_student_loan_notifications(canonical_sid, send_push=True)
     except Exception as e:
         print(f"Error ensuring notifications: {e}")
 
@@ -564,9 +564,10 @@ def api_get_notifications(student_id):
         func.lower(func.trim(Notification.student_id)) == func.lower(canonical_sid)
     ).order_by(Notification.created_at.desc()).all()
 
-    now = datetime.datetime.utcnow()
-    today = now.date()
-    yesterday = today - datetime.timedelta(days=1)
+    now_utc = datetime.datetime.utcnow().replace(tzinfo=datetime.timezone.utc)
+    now_ist = now_utc.astimezone(IST_TZ)
+    today_ist = now_ist.date()
+    yesterday_ist = today_ist - datetime.timedelta(days=1)
 
     notifications_list = []
     unread_count = 0
@@ -575,26 +576,31 @@ def api_get_notifications(student_id):
         if not n.is_read:
             unread_count += 1
 
-        created = n.created_at or now
-        created_date = created.date()
+        created_raw = n.created_at or now_utc.replace(tzinfo=None)
+        created_utc = (
+            created_raw.replace(tzinfo=datetime.timezone.utc)
+            if created_raw.tzinfo is None
+            else created_raw.astimezone(datetime.timezone.utc)
+        )
+        created_ist = created_utc.astimezone(IST_TZ)
+        created_date = created_ist.date()
+        clock_str = created_ist.strftime('%I:%M %p').lstrip('0')
 
-        if created_date == today:
+        if created_date == today_ist:
             group = 'Today'
-            diff_sec = (now - created).total_seconds()
+            diff_sec = max(0, (now_utc - created_utc).total_seconds())
             if diff_sec < 60:
                 time_str = "Just now"
             elif diff_sec < 3600:
                 time_str = f"{max(1, int(diff_sec // 60))}m ago"
-            elif diff_sec < 86400:
-                time_str = f"{max(1, int(diff_sec // 3600))}h ago"
             else:
-                time_str = created.strftime('%I:%M %p').lstrip('0')
-        elif created_date == yesterday:
+                time_str = clock_str
+        elif created_date == yesterday_ist:
             group = 'Yesterday'
-            time_str = f"Yesterday, {created.strftime('%I:%M %p').lstrip('0')}"
+            time_str = f"Yesterday, {clock_str}"
         else:
             group = 'Earlier'
-            time_str = created.strftime('%b %d')
+            time_str = created_ist.strftime('%b %d')
 
         meta = {}
         if n.meta_json:
@@ -612,6 +618,8 @@ def api_get_notifications(student_id):
             "group": group,
             "unread": not n.is_read,
             "channel_id": n.channel_id,
+            "created_at": _to_utc_iso(created_utc),
+            "created_at_ist": _to_ist_iso(created_utc),
             "data": meta,
             "target": meta.get("route")
         })
@@ -733,8 +741,7 @@ def api_broadcast_notification():
 def api_register_device():
     """
     Registers or reassigns an Expo push notification token for a student device.
-    Supports auto-reassignment if a different student logs into the same physical device,
-    and immediately flushes any unsent daily loan reminder pushes for that student.
+    Supports auto-reassignment if a different student logs into the same physical device.
     """
     data = request.get_json() or {}
     student_id = data.get('student_id')
@@ -775,18 +782,10 @@ def api_register_device():
 
         db.session.commit()
 
-        # Dispatch any unsent daily due/overdue reminders now that this device is active
-        reminder_push = None
-        try:
-            reminder_push = sync_student_loan_notifications(canonical_sid, send_push=True)
-        except Exception as sync_err:
-            current_app.logger.warning(f"Reminder push flush after register-device failed for {canonical_sid}: {sync_err}")
-
         return jsonify({
             "status": "success",
             "message": "Device token registered successfully",
-            "device": device.to_dict(),
-            "reminder_push": reminder_push
+            "device": device.to_dict()
         }), 200
 
     except Exception as e:
@@ -878,7 +877,7 @@ def api_cron_daily_notifications():
         return jsonify({
             "status": "ok",
             "message": "Daily notifications cron endpoint is active. Use POST with X-Cron-Secret or Bearer token to execute.",
-            "timestamp": datetime.datetime.utcnow().isoformat()
+            "timestamp": _to_utc_iso(datetime.datetime.utcnow())
         }), 200
 
     configured_secret = os.environ.get('CRON_SECRET', DEFAULT_CRON_SECRET).strip()

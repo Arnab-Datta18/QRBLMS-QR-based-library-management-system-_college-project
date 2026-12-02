@@ -143,6 +143,20 @@ class RenewalRequest(db.Model):
             'resolved_at': self.resolved_at.strftime('%Y-%m-%d %H:%M:%S') if self.resolved_at else None,
         }
 
+IST_TZ = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+def _to_utc_iso(dt):
+    if not dt:
+        return None
+    utc_dt = dt.replace(tzinfo=datetime.timezone.utc) if dt.tzinfo is None else dt.astimezone(datetime.timezone.utc)
+    return utc_dt.isoformat().replace('+00:00', 'Z')
+
+def _to_ist_iso(dt):
+    if not dt:
+        return None
+    utc_dt = dt.replace(tzinfo=datetime.timezone.utc) if dt.tzinfo is None else dt.astimezone(datetime.timezone.utc)
+    return utc_dt.astimezone(IST_TZ).isoformat()
+
 class Notification(db.Model):
     __tablename__ = 'notification'
     id = db.Column(db.Integer, primary_key=True)
@@ -190,8 +204,9 @@ class Notification(db.Model):
             'channel_id': self.channel_id,
             'meta': meta,
             'is_read': self.is_read,
-            'read_at': self.read_at.isoformat() if self.read_at else None,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'read_at': _to_utc_iso(self.read_at),
+            'created_at': _to_utc_iso(self.created_at),
+            'created_at_ist': _to_ist_iso(self.created_at),
             'dedup_key': self.dedup_key
         }
 
