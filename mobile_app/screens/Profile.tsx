@@ -126,7 +126,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   const [error, setError] = useState<string | null>(null);
 
   // Toast feedback
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const toastTranslateY = useRef(new Animated.Value(-16)).current;
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -142,7 +142,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
     ]).start(() => setToast(null));
   }, [toastOpacity, toastTranslateY]);
 
-  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+  const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ type, message });
     Animated.parallel([
@@ -296,12 +296,25 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   };
 
   // Editable Contact Profile submission
+  const currentEmailNormalized = (email || '').trim().toLowerCase();
+  const currentPhoneNormalized = phone.replace(/[\s\-().]/g, '').trim();
+
   const emailTrimmed = emailInput.trim();
+  const emailNormalized = emailTrimmed.toLowerCase();
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailTrimmed);
+
   const phoneNormalized = phoneInput.replace(/[\s\-().]/g, '').trim();
   const isPhoneValid = phoneNormalized === '' || /^\+?[0-9]{10,15}$/.test(phoneNormalized);
 
+  const hasProfileChanges =
+    emailNormalized !== currentEmailNormalized || phoneNormalized !== currentPhoneNormalized;
+
   const handleSaveContactProfile = async () => {
+    if (!hasProfileChanges) {
+      setEditModalVisible(false);
+      showToast('info', 'No changes made');
+      return;
+    }
     if (!isEmailValid) {
       Alert.alert('Invalid Email', 'Please enter a valid institutional or personal email address.');
       return;
@@ -320,6 +333,12 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         email: emailTrimmed,
         phone: phoneNormalized,
       });
+
+      if (res?.unchanged) {
+        setEditModalVisible(false);
+        showToast('info', res?.message || 'No changes made');
+        return;
+      }
 
       const nextEmail = res?.email || emailTrimmed;
       const nextPhone = res?.phone ?? phoneNormalized;
@@ -460,13 +479,29 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         >
           <Pressable style={s.toastBody} onPress={hideToast}>
             <Ionicons
-              name={toast.type === 'success' ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+              name={
+                toast.type === 'success'
+                  ? 'checkmark-circle-outline'
+                  : toast.type === 'info'
+                  ? 'information-circle-outline'
+                  : 'alert-circle-outline'
+              }
               size={18}
-              color={toast.type === 'success' ? '#10B981' : '#EF4444'}
+              color={
+                toast.type === 'success'
+                  ? '#10B981'
+                  : toast.type === 'info'
+                  ? '#60A5FA'
+                  : '#EF4444'
+              }
             />
             <View style={{ flex: 1 }}>
               <Text style={s.toastTitle}>
-                {toast.type === 'success' ? 'Profile Updated' : 'Update Notice'}
+                {toast.type === 'success'
+                  ? 'Profile Updated'
+                  : toast.type === 'info'
+                  ? 'No Changes'
+                  : 'Update Notice'}
               </Text>
               <Text style={s.toastSub} numberOfLines={2}>
                 {toast.message}
@@ -1139,11 +1174,17 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                 </View>
 
                 {/* Primary Save Profile Button */}
+                {!hasProfileChanges && (
+                  <Text style={[s.unchangedHint, { color: colors.muted }]}>
+                    No changes detected yet
+                  </Text>
+                )}
                 <Pressable
                   onPress={handleSaveContactProfile}
                   disabled={savingContact}
                   style={({ pressed }) => [
                     s.modalSaveBtn,
+                    !hasProfileChanges && { opacity: 0.75, elevation: 0, shadowOpacity: 0 },
                     pressed && { transform: [{ scale: 0.98 }] },
                     savingContact && { opacity: 0.8 },
                   ]}
@@ -1151,7 +1192,13 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                   accessibilityLabel="Save Profile"
                 >
                   <LinearGradient
-                    colors={[C.tertiary, C.primary, C.primaryDark]}
+                    colors={
+                      hasProfileChanges
+                        ? [C.tertiary, C.primary, C.primaryDark]
+                        : isDark
+                        ? ['#334155', '#1E293B']
+                        : ['#94A3B8', '#64748B']
+                    }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={s.changePasswordGradient}
@@ -1805,6 +1852,13 @@ const s = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'PlusJakartaSans_500Medium',
     height: '100%',
+  },
+  unchangedHint: {
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 4,
   },
   modalSaveBtn: {
     height: 52,

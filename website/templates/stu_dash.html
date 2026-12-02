@@ -535,8 +535,8 @@
                 {% with messages = get_flashed_messages() %}
                   {% if messages %}
                     {% for m in messages %}
-                      {% set alert_color = 'alert-danger' if 'Error' in m or 'not found' in m else 'alert-success' %}
-                      {% set icon = 'bi-exclamation-triangle-fill' if 'Error' in m or 'not found' in m else 'bi-check-circle-fill' %}
+                      {% set alert_color = 'alert-danger' if 'Error' in m or 'not found' in m else ('alert-info' if 'No changes' in m else 'alert-success') %}
+                      {% set icon = 'bi-exclamation-triangle-fill' if 'Error' in m or 'not found' in m else ('bi-info-circle-fill' if 'No changes' in m else 'bi-check-circle-fill') %}
 
                       <div class="alert {{ alert_color }} shadow-sm border-0 rounded-pill mb-4 flash-msg" role="alert">
                           <i class="bi {{ icon }} me-2"></i> {{ m }}
@@ -695,7 +695,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body px-4 pb-4">
-                    <form action="{{ url_for('web.update_student_profile') }}" method="POST" enctype="multipart/form-data">
+                    <form id="editProfileForm" action="{{ url_for('web.update_student_profile') }}" method="POST" enctype="multipart/form-data">
                         
                         <div class="text-center mb-4">
                             <div class="profile-pic-wrapper">
@@ -727,15 +727,15 @@
                         <div class="row g-3 mb-4">
                             <div class="col-12">
                                 <label class="text-muted fw-bold small ms-1 mb-1">Email Address</label>
-                                <input type="email" name="email" class="form-control bg-white" value="{{ student.email or '' }}">
+                                <input type="email" id="profileEmailInput" name="email" class="form-control bg-white" value="{{ student.email or '' }}">
                             </div>
                             <div class="col-12">
                                 <label class="text-muted fw-bold small ms-1 mb-1">Phone Number (Optional)</label>
-                                <input type="tel" name="phone" class="form-control bg-white" value="{{ student.phone or '' }}" pattern="[0-9]{10}">
+                                <input type="tel" id="profilePhoneInput" name="phone" class="form-control bg-white" value="{{ student.phone or '' }}" pattern="[0-9]{10}">
                             </div>
                         </div>
 
-                        <button type="submit" class="btn btn-tcea w-100">Save Profile</button>
+                        <button type="submit" id="saveProfileBtn" class="btn btn-tcea w-100">Save Profile</button>
                     </form>
                 </div>
             </div>
@@ -758,14 +758,85 @@
                 });
             }, 4500);
 
-            // Profile photo live preview
+            // Profile photo live preview & unchanged profile save guard
             let profileUpload = document.getElementById('profileUpload');
+            const editProfileForm = document.getElementById('editProfileForm');
+            const profileEmailInput = document.getElementById('profileEmailInput');
+            const profilePhoneInput = document.getElementById('profilePhoneInput');
+            const saveProfileBtn = document.getElementById('saveProfileBtn');
+
+            function normalizeProfileEmail(val) {
+                return (val || '').trim().toLowerCase();
+            }
+
+            function normalizeProfilePhone(val) {
+                return (val || '').replace(/[\s\-().]/g, '').trim();
+            }
+
+            const initialProfileEmail = normalizeProfileEmail(profileEmailInput ? profileEmailInput.value : '');
+            const initialProfilePhone = normalizeProfilePhone(profilePhoneInput ? profilePhoneInput.value : '');
+
+            function hasEditProfileChanges() {
+                const hasNewPhoto = Boolean(profileUpload && profileUpload.files && profileUpload.files.length > 0);
+                const emailChanged = profileEmailInput
+                    ? normalizeProfileEmail(profileEmailInput.value) !== initialProfileEmail
+                    : false;
+                const phoneChanged = profilePhoneInput
+                    ? normalizeProfilePhone(profilePhoneInput.value) !== initialProfilePhone
+                    : false;
+                return hasNewPhoto || emailChanged || phoneChanged;
+            }
+
+            function syncSaveProfileVisualState() {
+                if (!saveProfileBtn) return;
+                saveProfileBtn.style.opacity = hasEditProfileChanges() ? '1' : '0.8';
+            }
+
+            if (profileEmailInput) {
+                profileEmailInput.addEventListener('input', syncSaveProfileVisualState);
+            }
+            if (profilePhoneInput) {
+                profilePhoneInput.addEventListener('input', syncSaveProfileVisualState);
+            }
+            syncSaveProfileVisualState();
+
             if (profileUpload) {
                 profileUpload.addEventListener('change', function(event) {
                     if (event.target.files && event.target.files.length > 0) {
                         let src = URL.createObjectURL(event.target.files[0]);
                         let preview = document.getElementById('modalProfileImg');
                         if (preview) preview.src = src;
+                    }
+                    syncSaveProfileVisualState();
+                });
+            }
+
+            if (editProfileForm) {
+                editProfileForm.addEventListener('submit', function(event) {
+                    if (!hasEditProfileChanges()) {
+                        event.preventDefault();
+                        const profileModalEl = document.getElementById('profileModal');
+                        if (profileModalEl && window.bootstrap && window.bootstrap.Modal) {
+                            window.bootstrap.Modal.getOrCreateInstance(profileModalEl).hide();
+                        }
+                        const flashContainer = document.getElementById('flash-container');
+                        if (flashContainer) {
+                            const existingInfo = flashContainer.querySelector('[data-no-changes-alert="true"]');
+                            if (existingInfo) existingInfo.remove();
+                            const alertEl = document.createElement('div');
+                            alertEl.className = 'alert alert-info shadow-sm border-0 rounded-pill mb-4 flash-msg';
+                            alertEl.setAttribute('role', 'alert');
+                            alertEl.setAttribute('data-no-changes-alert', 'true');
+                            alertEl.innerHTML = '<i class="bi bi-info-circle-fill me-2"></i> No changes made.';
+                            flashContainer.prepend(alertEl);
+                            setTimeout(function() {
+                                alertEl.style.transition = "opacity 0.5s ease-out";
+                                alertEl.style.opacity = "0";
+                                setTimeout(function() {
+                                    alertEl.remove();
+                                }, 500);
+                            }, 4500);
+                        }
                     }
                 });
             }

@@ -501,18 +501,24 @@ def api_update_student_profile(student_id=None):
     if 'email' not in data and 'phone' not in data:
         return jsonify({"status": "error", "message": "Provide email or phone to update."}), 400
 
+    existing_email = (student.email or "").strip()
+    existing_phone = re.sub(r'[\s\-().]', '', (student.phone or "").strip())
+    pending_updates = {}
+
     if 'email' in data:
         raw_email = data.get('email')
         email_clean = str(raw_email).strip() if raw_email is not None else ""
         if not email_clean or not EMAIL_REGEX.match(email_clean):
             return jsonify({"status": "error", "message": "Please enter a valid email address."}), 400
-        student.email = email_clean
+        if email_clean.lower() != existing_email.lower():
+            pending_updates['email'] = email_clean
 
     if 'phone' in data:
         raw_phone = data.get('phone')
         phone_text = str(raw_phone).strip() if raw_phone is not None else ""
         if phone_text == "":
-            student.phone = None
+            normalized_phone = None
+            next_phone_norm = ""
         else:
             normalized_phone = re.sub(r'[\s\-().]', '', phone_text)
             if not re.fullmatch(r'^\+?[0-9]{10,15}$', normalized_phone):
@@ -520,7 +526,31 @@ def api_update_student_profile(student_id=None):
                     "status": "error",
                     "message": "Please enter a valid phone number (10–15 digits) or clear it to remove."
                 }), 400
-            student.phone = normalized_phone
+            next_phone_norm = normalized_phone
+
+        if next_phone_norm != existing_phone:
+            pending_updates['phone'] = normalized_phone
+
+    def _build_profile_response(unchanged, message):
+        profile_payload = _serialize_student_profile(student)
+        return jsonify({
+            "success": True,
+            "unchanged": unchanged,
+            "status": "success",
+            "message": message,
+            "student": profile_payload,
+            "email": profile_payload["email"],
+            "phone": profile_payload["phone"],
+            "avatar_url": profile_payload["avatar_url"],
+            "profile_pic_url": profile_payload["profile_pic_url"],
+            "profile_pic": profile_payload["profile_pic"],
+        }), 200
+
+    if not pending_updates:
+        return _build_profile_response(True, "No changes made")
+
+    for field, value in pending_updates.items():
+        setattr(student, field, value)
 
     try:
         db.session.commit()
@@ -530,18 +560,7 @@ def api_update_student_profile(student_id=None):
         return jsonify({"status": "error", "message": f"Failed to update profile: {str(e)}"}), 500
 
     log_audit(student.id, "Update Profile", "Updated student contact details via mobile API.")
-    profile_payload = _serialize_student_profile(student)
-
-    return jsonify({
-        "status": "success",
-        "message": "Profile updated successfully!",
-        "student": profile_payload,
-        "email": profile_payload["email"],
-        "phone": profile_payload["phone"],
-        "avatar_url": profile_payload["avatar_url"],
-        "profile_pic_url": profile_payload["profile_pic_url"],
-        "profile_pic": profile_payload["profile_pic"],
-    }), 200
+    return _build_profile_response(False, "Profile updated successfully!")
 
 # --- BOOK LOAN RENEWAL REQUEST ENDPOINT ---
 

@@ -1,4 +1,5 @@
 import os
+import re
 import csv
 import qrcode
 import datetime
@@ -895,10 +896,26 @@ def update_student_profile():
         flash("Student record not found.")
         return redirect(url_for('auth.login'))
 
-    email = request.form.get('email')
-    phone = request.form.get('phone')
-    if email is not None: student.email = email
-    if phone is not None: student.phone = phone
+    current_email = (student.email or '').strip()
+    current_phone = re.sub(r'[\s\-().]', '', (student.phone or '').strip())
+
+    submitted_email = request.form.get('email')
+    submitted_phone = request.form.get('phone')
+
+    next_email = submitted_email.strip() if submitted_email is not None else current_email
+    next_phone_raw = submitted_phone.strip() if submitted_phone is not None else current_phone
+    next_phone_norm = re.sub(r'[\s\-().]', '', next_phone_raw)
+    next_phone = next_phone_norm if next_phone_norm != '' else None
+
+    email_changed = (
+        submitted_email is not None
+        and next_email.lower() != current_email.lower()
+    )
+    phone_changed = (
+        submitted_phone is not None
+        and next_phone_norm != current_phone
+    )
+    photo_changed = False
 
     file = request.files.get('profile_pic')
     if file and file.filename != '':
@@ -920,9 +937,19 @@ def update_student_profile():
             filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
             file.save(filepath)
             student.profile_pic_url = filename
+            photo_changed = True
         except Exception as e:
             flash(f"Error saving profile picture: {e}")
             return redirect(url_for('web.stu_dash'))
+
+    if not (email_changed or phone_changed or photo_changed):
+        flash("No changes were made.")
+        return redirect(url_for('web.stu_dash'))
+
+    if email_changed:
+        student.email = next_email if next_email != '' else None
+    if phone_changed:
+        student.phone = next_phone
 
     try:
         db.session.commit()
