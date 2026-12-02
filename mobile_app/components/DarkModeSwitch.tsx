@@ -92,7 +92,7 @@ export default function DarkModeSwitch({ value, onToggle, disabled }: DarkModeSw
         >
           <View style={styles.thumbInner}>
             <Ionicons
-              name={value ? 'moon' : 'sunny'}
+              name={value ? 'moon-outline' : 'sunny-outline'}
               size={14}
               color={value ? '#0B2C4D' : '#E2261D'}
             />

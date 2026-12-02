@@ -14,6 +14,7 @@ import {
   Image,
   RefreshControl,
   Animated,
+  Modal,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -101,10 +102,17 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  // Editable contact fields
+  // Editable contact fields & Edit Profile modal state
+  const [editModalVisible, setEditModalVisible] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [savingContact, setSavingContact] = useState(false);
+
+  const openEditModal = () => {
+    setEmailInput(email || '');
+    setPhoneInput(phone || '');
+    setEditModalVisible(true);
+  };
 
   // Password fields
   const [currentPassword, setCurrentPassword] = useState('');
@@ -329,7 +337,8 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         }
       );
 
-      showToast('success', res?.message || 'Contact details updated successfully.');
+      setEditModalVisible(false);
+      showToast('success', res?.message || 'Profile updated successfully!');
     } catch (err: any) {
       const errMsg =
         err?.response?.data?.message ||
@@ -450,23 +459,11 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
           ]}
         >
           <Pressable style={s.toastBody} onPress={hideToast}>
-            <View
-              style={[
-                s.toastIconWrap,
-                {
-                  backgroundColor:
-                    toast.type === 'success'
-                      ? 'rgba(16, 185, 129, 0.2)'
-                      : 'rgba(239, 68, 68, 0.2)',
-                },
-              ]}
-            >
-              <Ionicons
-                name={toast.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
-                size={18}
-                color={toast.type === 'success' ? '#10B981' : '#EF4444'}
-              />
-            </View>
+            <Ionicons
+              name={toast.type === 'success' ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+              size={18}
+              color={toast.type === 'success' ? '#10B981' : '#EF4444'}
+            />
             <View style={{ flex: 1 }}>
               <Text style={s.toastTitle}>
                 {toast.type === 'success' ? 'Profile Updated' : 'Update Notice'}
@@ -475,7 +472,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                 {toast.message}
               </Text>
             </View>
-            <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+            <Ionicons name="close-outline" size={16} color="rgba(255,255,255,0.7)" />
           </Pressable>
         </Animated.View>
       )}
@@ -559,7 +556,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                   colors={[C.tertiary, C.primary]}
                   style={s.cameraBtnInner}
                 >
-                  <Ionicons name="camera" size={17} color="#FFFFFF" />
+                  <Ionicons name="camera-outline" size={16} color="#FFFFFF" />
                 </LinearGradient>
               </Pressable>
             </View>
@@ -571,29 +568,41 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
             {/* Registered Badge Pill */}
             <View style={s.badgePill}>
-              <Ionicons name="school-outline" size={14} color="#FFFFFF" />
+              <Ionicons name="school-outline" size={15} color="#FFFFFF" />
               <Text style={s.badgeText}>TCEA ENROLLED STUDENT</Text>
             </View>
 
             {/* Two Stat Cards */}
             <View style={s.statsRow}>
               {/* Active Loans Card */}
-              <View style={[s.statCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+              <View
+                style={[
+                  s.statCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    elevation: isDark ? 0 : 2,
+                    shadowColor: colors.shadowColor,
+                  },
+                ]}
+              >
                 <Text style={[s.statValuePrimary, isDark && { color: colors.tertiary }]}>
                   {String(activeLoans).padStart(2, '0')}
                 </Text>
                 <Text style={[s.statLabel, { color: colors.textSecondary }]}>Active Loans</Text>
               </View>
 
-              {/* Dues Card */}
+              {/* Dues Card (solid card surface with clean unboxed figure) */}
               <View
                 style={[
                   s.statCard,
                   {
-                    backgroundColor: totalDues > 0 ? colors.softRed : colors.mint,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: totalDues > 0 ? (isDark ? 'rgba(252,165,165,0.32)' : '#FECACA') : colors.cardBorder,
+                    elevation: isDark ? 0 : 2,
                     shadowColor: colors.shadowColor,
-                    borderWidth: isDark ? 1 : 0,
-                    borderColor: totalDues > 0 ? 'rgba(252,165,165,0.28)' : 'rgba(52,211,153,0.28)',
                   },
                 ]}
               >
@@ -605,59 +614,52 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
                     },
                   ]}
                 >
-                  {totalDues}
+                  ₹{totalDues}
                 </Text>
-                <Text style={[s.statLabel, { color: colors.textSecondary }]}>Dues (₹)</Text>
+                <Text style={[s.statLabel, { color: colors.textSecondary }]}>Fine Due</Text>
               </View>
             </View>
           </LinearGradient>
 
-          {/* CARD 1: REGISTRATION RECORD (ACADEMIC IDENTITY LOCKED) */}
+          {/* CARD 1: ACADEMIC & LIBRARY RECORD */}
           <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             {/* Sec Head */}
             <View style={s.secHead}>
-              <LinearGradient
-                colors={['#0B2C4D', '#1B4A7A']}
-                style={s.iconTile}
-              >
-                <Ionicons name="id-card-outline" size={22} color="#FFFFFF" />
-              </LinearGradient>
+              <Ionicons name="id-card-outline" size={20} color={colors.muted} />
               <View style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { color: colors.textNavy }]}>Academic & Library Record</Text>
               </View>
               <Pressable
-                onPress={() =>
-                  Alert.alert(
-                    'Academic Record Locked',
-                    'Student ID, Full Name, Course, Department, and Semester are locked as verified TCEA academic records.'
-                  )
-                }
+                onPress={openEditModal}
                 style={({ pressed }) => [
-                  s.editPill,
-                  { backgroundColor: colors.mint },
+                  s.editBtn,
+                  {
+                    backgroundColor: colors.fieldBg,
+                    borderColor: colors.cardBorder,
+                  },
                   pressed && { opacity: 0.75 },
                 ]}
+                accessibilityRole="button"
+                accessibilityLabel="Edit Profile"
               >
-                <Ionicons name="lock-closed-outline" size={13} color={colors.mintText} />
-                <Text style={[s.editPillText, { color: colors.mintText }]}>Verified</Text>
+                <Ionicons name="create-outline" size={16} color={colors.textNavy} />
+                <Text style={[s.editBtnText, { color: colors.textNavy }]}>Edit</Text>
               </Pressable>
             </View>
 
-            {/* Data Rows */}
+            {/* Data Rows (clean typography + hairline dividers, zero decorative icon boxes) */}
             <View style={s.recordRows}>
               {/* Row 1: Student ID */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Student ID</Text>
-                <View style={[s.shadedIdBox, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
-                  <Text style={[s.idValueText, { color: colors.textNavy }]}>{studentId}</Text>
-                </View>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Student ID</Text>
+                <Text style={[s.idValueText, { color: colors.textNavy }]}>{studentId}</Text>
               </View>
 
               <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
               {/* Row 2: Full Name */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Full Name</Text>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Full Name</Text>
                 <Text style={[s.rowValueText, { color: colors.textNavy }]}>{fullName}</Text>
               </View>
 
@@ -665,7 +667,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
               {/* Row 3: Course */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Course</Text>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Course</Text>
                 <Text style={[s.rowValueText, { color: colors.textNavy }]}>{course}</Text>
               </View>
 
@@ -673,7 +675,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
               {/* Row 4: Department */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Department</Text>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Department</Text>
                 <Text
                   style={[s.rowValueText, { color: colors.textNavy, textAlign: 'right', maxWidth: '64%' }]}
                 >
@@ -685,18 +687,16 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
               {/* Row 5: Semester */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Semester</Text>
-                <View style={[s.semesterPill, { backgroundColor: colors.paleBlue }]}>
-                  <Text style={[s.semesterText, { color: colors.textNavy }]}>{semester}</Text>
-                </View>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Semester</Text>
+                <Text style={[s.rowValueText, { color: colors.textNavy }]}>{semester}</Text>
               </View>
 
               <View style={[s.divider, { backgroundColor: colors.divider }]} />
 
-              {/* Row 6: Student Email */}
+              {/* Row 6: Email Address */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Email Address</Text>
-                <Text style={[s.emailValueText, { color: isDark ? colors.softRedText : C.primary, maxWidth: '62%' }]} numberOfLines={1}>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Email Address</Text>
+                <Text style={[s.emailValueText, { color: colors.textNavy, maxWidth: '62%' }]} numberOfLines={1}>
                   {email}
                 </Text>
               </View>
@@ -705,160 +705,32 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
               {/* Row 7: Phone Number */}
               <View style={s.dataRow}>
-                <Text style={[s.rowLabel, { color: colors.textSecondary }]}>Phone Number</Text>
+                <Text style={[s.rowLabel, { color: colors.muted }]}>Phone Number</Text>
                 <Text style={[s.rowValueText, { color: phone ? colors.textNavy : colors.mutedSoft }]}>
                   {phone || 'Not set'}
                 </Text>
               </View>
             </View>
 
-            {/* Authenticated by Registrar Box */}
-            <View style={[s.registrarBox, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
-              <View style={[s.shieldTile, { backgroundColor: colors.card, shadowColor: colors.shadowColor }]}>
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={20}
-                  color={colors.textNavy}
-                />
-              </View>
+            {/* Authenticated by Registrar Footer */}
+            <View style={[s.registrarRow, { borderTopColor: colors.divider }]}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={18}
+                color={colors.muted}
+              />
               <View style={{ flex: 1 }}>
                 <Text style={[s.registrarTitle, { color: colors.textNavy }]}>Authenticated by Registrar</Text>
                 <Text style={[s.registrarSub, { color: colors.muted }]}>Techno College of Engineering Agartala</Text>
               </View>
-              <View style={s.checkCircle}>
-                <Ionicons name="checkmark" size={15} color="#FFFFFF" />
-              </View>
+              <Ionicons name="checkmark-circle-outline" size={18} color={colors.mintText} />
             </View>
           </View>
 
-          {/* CARD 2: EDITABLE CONTACT DETAILS */}
+          {/* CARD 2: ACCOUNT SECURITY */}
           <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.secHead}>
-              <View style={[s.iconTile, { backgroundColor: colors.indigoBg }]}>
-                <Ionicons name="mail-outline" size={22} color={colors.indigoText} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[s.cardTitle, { color: colors.textNavy }]}>Contact Information</Text>
-                <Text style={[s.cardSub, { color: colors.muted }]}>
-                  Update your email address & optional mobile number
-                </Text>
-              </View>
-            </View>
-
-            <View style={s.passwordForm}>
-              <View style={s.inputGroup}>
-                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>Email Address</Text>
-                <View
-                  style={[
-                    s.inputField,
-                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
-                    focusedField === 'email' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
-                  ]}
-                >
-                  <Ionicons
-                    name="at-outline"
-                    size={18}
-                    color={focusedField === 'email' ? C.primary : colors.mutedSoft}
-                    style={{ marginRight: 10 }}
-                  />
-                  <TextInput
-                    style={[s.textInput, { color: colors.text }]}
-                    placeholder="student@tcea.edu.in"
-                    placeholderTextColor={colors.mutedSoft}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={emailInput}
-                    onChangeText={setEmailInput}
-                    onFocus={() => setFocusedField('email')}
-                    onBlur={() => setFocusedField(null)}
-                  />
-                </View>
-                {emailInput.trim().length > 0 && !isEmailValid && (
-                  <Text style={s.validationHint}>Enter a valid email address (e.g. name@domain.com).</Text>
-                )}
-              </View>
-
-              <View style={s.inputGroup}>
-                <Text style={[s.inputLabel, { color: colors.textSecondary }]}>
-                  Phone Number <Text style={{ color: colors.mutedSoft, fontSize: 12 }}>(Optional)</Text>
-                </Text>
-                <View
-                  style={[
-                    s.inputField,
-                    { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder },
-                    focusedField === 'phone' && { backgroundColor: colors.fieldFocusedBg, borderColor: C.primary },
-                  ]}
-                >
-                  <Ionicons
-                    name="call-outline"
-                    size={18}
-                    color={focusedField === 'phone' ? C.primary : colors.mutedSoft}
-                    style={{ marginRight: 10 }}
-                  />
-                  <TextInput
-                    style={[s.textInput, { color: colors.text }]}
-                    placeholder="Enter 10-digit mobile number (optional)"
-                    placeholderTextColor={colors.mutedSoft}
-                    keyboardType="phone-pad"
-                    maxLength={16}
-                    value={phoneInput}
-                    onChangeText={setPhoneInput}
-                    onFocus={() => setFocusedField('phone')}
-                    onBlur={() => setFocusedField(null)}
-                  />
-                  {phoneInput.length > 0 && (
-                    <Pressable
-                      onPress={() => setPhoneInput('')}
-                      style={s.eyeButton}
-                      accessibilityRole="button"
-                      accessibilityLabel="Clear phone number"
-                    >
-                      <Ionicons name="close-circle" size={19} color={colors.mutedSoft} />
-                    </Pressable>
-                  )}
-                </View>
-                {!isPhoneValid && (
-                  <Text style={s.validationHint}>Enter 10–15 digits or leave empty to clear.</Text>
-                )}
-              </View>
-
-              <Pressable
-                onPress={handleSaveContactProfile}
-                disabled={savingContact}
-                style={({ pressed }) => [
-                  s.saveProfileBtn,
-                  pressed && { transform: [{ scale: 0.98 }] },
-                  savingContact && { opacity: 0.8 },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Save Profile"
-              >
-                <LinearGradient
-                  colors={['#0B2C4D', '#1B4A7A']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={s.changePasswordGradient}
-                >
-                  {savingContact ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Ionicons name="save-outline" size={20} color="#FFFFFF" />
-                      <Text style={s.changePasswordText}>Save Profile</Text>
-                    </>
-                  )}
-                </LinearGradient>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* CARD 3: ACCOUNT SECURITY */}
-          <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
-            <View style={s.secHead}>
-              <View style={[s.iconTile, { backgroundColor: colors.softRed }]}>
-                <Ionicons name="lock-closed" size={22} color={isDark ? colors.softRedText : C.primary} />
-              </View>
+              <Ionicons name="lock-closed-outline" size={20} color={colors.muted} />
               <View style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { color: colors.textNavy }]}>Change Portal Password</Text>
                 <Text style={[s.cardSub, { color: colors.muted }]}>
@@ -1002,12 +874,10 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
             </View>
           </View>
 
-          {/* CARD 4: SESSION & SIGN OUT */}
+          {/* CARD 3: SESSION & SIGN OUT */}
           <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.secHead}>
-              <View style={[s.iconTile, { backgroundColor: colors.softRed }]}>
-                <Ionicons name="log-out-outline" size={22} color={isDark ? colors.softRedText : C.primary} />
-              </View>
+              <Ionicons name="log-out-outline" size={20} color={colors.muted} />
               <View style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { color: colors.textNavy }]}>Sign Out</Text>
                 <Text style={[s.cardSub, { color: colors.muted }]}>
@@ -1026,17 +896,15 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
               accessibilityRole="button"
               accessibilityLabel="Log out of account"
             >
-              <Ionicons name="log-out-outline" size={20} color={isDark ? colors.softRedText : C.primary} />
+              <Ionicons name="log-out-outline" size={19} color={isDark ? colors.softRedText : C.primary} />
               <Text style={[s.logoutBtnText, { color: isDark ? colors.softRedText : C.primary }]}>Log Out of Account</Text>
             </Pressable>
           </View>
 
-          {/* CARD 5: SETTINGS (DIRECTLY BELOW SIGN OUT) */}
+          {/* CARD 4: SETTINGS (DIRECTLY BELOW SIGN OUT) */}
           <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.secHead}>
-              <View style={[s.iconTile, { backgroundColor: colors.paleBlue }]}>
-                <Ionicons name="settings-outline" size={22} color={colors.textNavy} />
-              </View>
+              <Ionicons name="settings-outline" size={20} color={colors.muted} />
               <View style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { color: colors.textNavy }]}>Settings</Text>
                 <Text style={[s.cardSub, { color: colors.muted }]}>
@@ -1052,13 +920,11 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
               accessibilityLabel="Dark Mode setting"
               accessibilityState={{ checked: isDark }}
             >
-              <View style={[s.settingIconWrap, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.22)' : '#FFFFFF' }]}>
-                <Ionicons
-                  name={isDark ? 'moon' : 'sunny-outline'}
-                  size={20}
-                  color={isDark ? colors.indigoText : '#E2261D'}
-                />
-              </View>
+              <Ionicons
+                name={isDark ? 'moon-outline' : 'sunny-outline'}
+                size={19}
+                color={colors.muted}
+              />
               <View style={{ flex: 1 }}>
                 <Text style={[s.settingTitle, { color: colors.textNavy }]}>Dark Mode</Text>
                 <Text style={[s.settingSub, { color: colors.muted }]}>
@@ -1070,6 +936,238 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* WEBSITE-STYLE EDIT PROFILE MODAL */}
+      <Modal
+        visible={editModalVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!savingContact) setEditModalVisible(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalOverlay, { backgroundColor: colors.modalBackdrop }]}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => {
+                if (!savingContact) setEditModalVisible(false);
+              }}
+            />
+            <View
+              style={[
+                s.editModalCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.cardBorder,
+                  shadowColor: colors.shadowColor,
+                },
+              ]}
+            >
+              {/* Modal Header */}
+              <View style={s.editModalHeader}>
+                <Text style={[s.editModalTitle, { color: colors.textNavy }]}>Edit Profile</Text>
+                <Pressable
+                  onPress={() => {
+                    if (!savingContact) setEditModalVisible(false);
+                  }}
+                  style={({ pressed }) => [
+                    s.modalCloseBtn,
+                    { backgroundColor: colors.fieldBg },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close Edit Profile"
+                >
+                  <Ionicons name="close-outline" size={20} color={colors.text} />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingBottom: 4 }}
+              >
+                {/* Avatar + Identity Header */}
+                <View style={s.modalProfileHeader}>
+                  <View style={s.modalAvatarWrap}>
+                    <View
+                      style={[
+                        s.modalAvatarInner,
+                        {
+                          backgroundColor: colors.fieldBg,
+                          borderColor: C.primary,
+                        },
+                      ]}
+                    >
+                      {uploadingAvatar ? (
+                        <ActivityIndicator size="small" color={C.primary} />
+                      ) : avatarUri ? (
+                        <Image source={{ uri: avatarUri }} style={s.modalAvatarImg} resizeMode="cover" />
+                      ) : (
+                        <Text style={[s.modalAvatarInitials, { color: colors.textNavy }]}>
+                          {getInitials(fullName)}
+                        </Text>
+                      )}
+                    </View>
+                    <Pressable
+                      onPress={handlePickImage}
+                      style={s.modalCamBadge}
+                      accessibilityRole="button"
+                      accessibilityLabel="Change photo"
+                    >
+                      <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
+                    </Pressable>
+                  </View>
+                  <Text style={[s.modalStudentName, { color: colors.textNavy }]}>{fullName}</Text>
+                  <Text style={[s.modalStudentId, { color: colors.muted }]}>{studentId}</Text>
+                </View>
+
+                {/* Locked Academic Fields (matching web portal) */}
+                <View style={s.modalFieldGroup}>
+                  <Text style={[s.modalLabel, { color: colors.muted }]}>Full Name</Text>
+                  <View style={[s.lockedField, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
+                    <Text style={[s.lockedValue, { color: colors.muted }]} numberOfLines={1}>
+                      {fullName}
+                    </Text>
+                    <Ionicons name="lock-closed-outline" size={15} color={colors.mutedSoft} />
+                  </View>
+                </View>
+
+                <View style={s.modalRowSplit}>
+                  <View style={[s.modalFieldGroup, { flex: 1.3 }]}>
+                    <Text style={[s.modalLabel, { color: colors.muted }]}>Course & Dept</Text>
+                    <View style={[s.lockedField, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
+                      <Text style={[s.lockedValue, { color: colors.muted }]} numberOfLines={1}>
+                        {course} - {data?.department || department}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={[s.modalFieldGroup, { flex: 0.7 }]}>
+                    <Text style={[s.modalLabel, { color: colors.muted }]}>Semester</Text>
+                    <View style={[s.lockedField, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
+                      <Text style={[s.lockedValue, { color: colors.muted }]} numberOfLines={1}>
+                        {semester}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Editable Contact Fields */}
+                <View style={s.modalFieldGroup}>
+                  <Text style={[s.modalLabel, { color: colors.textSecondary }]}>Email Address</Text>
+                  <View
+                    style={[
+                      s.modalInputField,
+                      { backgroundColor: isDark ? colors.cardElevated : '#FFFFFF', borderColor: colors.fieldBorder },
+                      focusedField === 'email' && { borderColor: C.primary },
+                    ]}
+                  >
+                    <Ionicons
+                      name="mail-outline"
+                      size={16}
+                      color={focusedField === 'email' ? C.primary : colors.mutedSoft}
+                      style={{ marginRight: 10 }}
+                    />
+                    <TextInput
+                      style={[s.modalTextInput, { color: colors.text }]}
+                      placeholder="student@tcea.edu.in"
+                      placeholderTextColor={colors.mutedSoft}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      value={emailInput}
+                      onChangeText={setEmailInput}
+                      onFocus={() => setFocusedField('email')}
+                      onBlur={() => setFocusedField(null)}
+                    />
+                  </View>
+                  {emailInput.trim().length > 0 && !isEmailValid && (
+                    <Text style={s.validationHint}>Enter a valid email address (e.g. name@domain.com).</Text>
+                  )}
+                </View>
+
+                <View style={s.modalFieldGroup}>
+                  <Text style={[s.modalLabel, { color: colors.textSecondary }]}>
+                    Phone Number <Text style={{ color: colors.mutedSoft, fontSize: 11.5 }}>(Optional)</Text>
+                  </Text>
+                  <View
+                    style={[
+                      s.modalInputField,
+                      { backgroundColor: isDark ? colors.cardElevated : '#FFFFFF', borderColor: colors.fieldBorder },
+                      focusedField === 'phone' && { borderColor: C.primary },
+                    ]}
+                  >
+                    <Ionicons
+                      name="call-outline"
+                      size={16}
+                      color={focusedField === 'phone' ? C.primary : colors.mutedSoft}
+                      style={{ marginRight: 10 }}
+                    />
+                    <TextInput
+                      style={[s.modalTextInput, { color: colors.text }]}
+                      placeholder="Enter 10-digit mobile number (optional)"
+                      placeholderTextColor={colors.mutedSoft}
+                      keyboardType="phone-pad"
+                      maxLength={16}
+                      value={phoneInput}
+                      onChangeText={setPhoneInput}
+                      onFocus={() => setFocusedField('phone')}
+                      onBlur={() => setFocusedField(null)}
+                    />
+                    {phoneInput.length > 0 && (
+                      <Pressable
+                        onPress={() => setPhoneInput('')}
+                        hitSlop={8}
+                        style={{ padding: 4 }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Clear phone number"
+                      >
+                        <Ionicons name="close-circle-outline" size={18} color={colors.mutedSoft} />
+                      </Pressable>
+                    )}
+                  </View>
+                  {!isPhoneValid && (
+                    <Text style={s.validationHint}>Enter 10–15 digits or leave empty to clear.</Text>
+                  )}
+                </View>
+
+                {/* Primary Save Profile Button */}
+                <Pressable
+                  onPress={handleSaveContactProfile}
+                  disabled={savingContact}
+                  style={({ pressed }) => [
+                    s.modalSaveBtn,
+                    pressed && { transform: [{ scale: 0.98 }] },
+                    savingContact && { opacity: 0.8 },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Save Profile"
+                >
+                  <LinearGradient
+                    colors={[C.tertiary, C.primary, C.primaryDark]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={s.changePasswordGradient}
+                  >
+                    {savingContact ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={s.modalSaveBtnText}>SAVE PROFILE</Text>
+                    )}
+                  </LinearGradient>
+                </Pressable>
+              </ScrollView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -1338,19 +1436,18 @@ const s = StyleSheet.create({
     color: C.muted,
     marginTop: 2,
   },
-  editPill: {
+  editBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: C.mint,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
-    gap: 4,
+    gap: 5,
   },
-  editPillText: {
-    fontSize: 12,
+  editBtnText: {
+    fontSize: 12.5,
     fontFamily: 'PlusJakartaSans_700Bold',
-    color: C.mintText,
   },
 
   // REGISTRATION ROWS
@@ -1361,23 +1458,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   rowLabel: {
     fontSize: 13,
-    fontFamily: 'PlusJakartaSans_700Bold',
+    fontFamily: 'PlusJakartaSans_500Medium',
     color: C.labelGrey,
   },
-  shadedIdBox: {
-    backgroundColor: C.fieldGrey,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: C.fieldBorder,
-  },
   idValueText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: 'JetBrainsMono_700Bold',
     color: C.navy,
   },
@@ -1386,21 +1475,10 @@ const s = StyleSheet.create({
     fontFamily: 'PlusJakartaSans_700Bold',
     color: C.navy,
   },
-  semesterPill: {
-    backgroundColor: C.pale,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  semesterText: {
-    fontSize: 12.5,
-    fontFamily: 'PlusJakartaSans_700Bold',
-    color: C.navy,
-  },
   emailValueText: {
     fontSize: 12.5,
     fontFamily: 'JetBrainsMono_700Bold',
-    color: C.primary,
+    color: C.navy,
   },
   divider: {
     height: 1,
@@ -1408,33 +1486,17 @@ const s = StyleSheet.create({
     marginVertical: 1,
   },
 
-  // REGISTRAR VALIDATION BOX
-  registrarBox: {
-    backgroundColor: C.fieldGrey,
-    borderWidth: 1,
-    borderColor: C.fieldBorder,
-    borderRadius: 16,
-    padding: 12,
-    marginTop: 16,
+  // REGISTRAR VALIDATION ROW
+  registrarRow: {
+    borderTopWidth: 1,
+    paddingTop: 14,
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  shieldTile: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0B2C4D',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
+    gap: 10,
   },
   registrarTitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontFamily: 'PlusJakartaSans_700Bold',
     color: C.navy,
   },
@@ -1442,15 +1504,7 @@ const s = StyleSheet.create({
     fontSize: 11.5,
     fontFamily: 'PlusJakartaSans_500Medium',
     color: C.muted,
-    marginTop: 2,
-  },
-  checkCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: C.checkGreen,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 1,
   },
 
   // PASSWORD FORM
@@ -1617,5 +1671,156 @@ const s = StyleSheet.create({
     fontSize: 12,
     color: '#C9D6E8',
     marginTop: 1,
+  },
+
+  // EDIT PROFILE MODAL
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+  },
+  editModalCard: {
+    width: '100%',
+    maxWidth: 400,
+    maxHeight: '88%',
+    borderRadius: 28,
+    borderWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 22,
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
+  },
+  editModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  editModalTitle: {
+    fontSize: 19,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    letterSpacing: -0.2,
+  },
+  modalCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalProfileHeader: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalAvatarWrap: {
+    width: 78,
+    height: 78,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalAvatarInner: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  modalAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  modalAvatarInitials: {
+    fontSize: 24,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  modalCamBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E2261D',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalStudentName: {
+    fontSize: 17,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  modalStudentId: {
+    fontSize: 12.5,
+    fontFamily: 'JetBrainsMono_700Bold',
+    marginTop: 2,
+  },
+  modalRowSplit: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  modalFieldGroup: {
+    marginBottom: 12,
+  },
+  modalLabel: {
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    marginBottom: 5,
+    marginLeft: 2,
+  },
+  lockedField: {
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  lockedValue: {
+    flex: 1,
+    fontSize: 13.5,
+    fontFamily: 'PlusJakartaSans_500Medium',
+  },
+  modalInputField: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  modalTextInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    height: '100%',
+  },
+  modalSaveBtn: {
+    height: 52,
+    borderRadius: 999,
+    marginTop: 6,
+    overflow: 'hidden',
+    shadowColor: C.primary,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  modalSaveBtnText: {
+    fontSize: 15,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: '#FFFFFF',
+    letterSpacing: 0.8,
   },
 });

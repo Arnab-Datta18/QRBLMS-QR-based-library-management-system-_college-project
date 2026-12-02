@@ -271,14 +271,14 @@ export default function Login({ navigation }: any) {
               isDark={isDark}
               right={
                 <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={10}>
-                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={22} color={isDark ? colors.muted : '#8A94A8'} />
+                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
                 </Pressable>
               }
             />
 
             <Pressable style={s.remember} onPress={() => setRememberId(!rememberId)}>
               <View style={[s.box, { borderColor: isDark ? colors.fieldBorder : '#B7C0D4' }, rememberId && s.boxOn]}>
-                {rememberId && <Ionicons name="checkmark" size={14} color="#fff" />}
+                {rememberId && <Ionicons name="checkmark-outline" size={14} color="#fff" />}
               </View>
               <Text style={[s.rememberText, { color: colors.muted }]}>Remember ID</Text>
             </Pressable>
@@ -294,7 +294,7 @@ export default function Login({ navigation }: any) {
                 ) : (
                   <>
                     <Text style={s.signInText}>SIGN IN</Text>
-                    <View style={s.arrow}><Ionicons name="arrow-forward" size={16} color={C.primary} /></View>
+                    <View style={s.arrow}><Ionicons name="arrow-forward-outline" size={16} color={C.primary} /></View>
                   </>
                 )}
               </LinearGradient>
@@ -316,7 +316,7 @@ export default function Login({ navigation }: any) {
                     (loading || isBioLoading) && { opacity: 0.6 },
                   ]}
                 >
-                  <Ionicons name="scan-outline" size={20} color={colors.textNavy} />
+                  <Ionicons name="scan-outline" size={19} color={colors.textNavy} />
                   <Text style={[s.bioText, { color: colors.textNavy }]}>{isBioLoading ? "Waking up scanner..." : "Sign in with Face ID / Fingerprint"}</Text>
                 </Pressable>
               </>

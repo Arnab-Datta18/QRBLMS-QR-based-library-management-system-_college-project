@@ -20,8 +20,14 @@ const C = {
   mint: '#D9F5E8', mintText: '#0F7A4B', green: '#10B981', redTint: '#FDE7E4',
 };
 
-const Stat = ({ label, value, unit, color, bg, unitColor }: any) => (
-  <View style={[s.stat, { backgroundColor: bg }]}>
+const Stat = ({ label, value, unit, color, bg, unitColor, isDark, borderColor }: any) => (
+  <View
+    style={[
+      s.stat,
+      { backgroundColor: bg },
+      isDark && { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor },
+    ]}
+  >
     <Text style={[s.statLabel, color && { color }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
     <View style={s.statRow}>
       <Text style={[s.statNum, color && { color }]}>{value}</Text>
@@ -241,14 +247,12 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
       {toast && (
         <Animated.View style={[s.toastContainer, { top: Math.max(insets.top + 8, 48), opacity: toastOpacity, transform: [{ translateY: toastTranslateY }] }]}>
           <Pressable style={s.toastBody} onPress={hideToast}>
-            <View style={[s.toastIconWrap, { backgroundColor: toast.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)' }]}>
-              <Ionicons name={toast.type === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.type === 'success' ? '#10B981' : '#EF4444'} />
-            </View>
+            <Ionicons name={toast.type === 'success' ? 'checkmark-circle-outline' : 'alert-circle-outline'} size={18} color={toast.type === 'success' ? '#10B981' : '#EF4444'} />
             <View style={{ flex: 1 }}>
               <Text style={s.toastTitle}>{toast.type === 'success' ? 'Renewal Request' : 'Notice'}</Text>
               <Text style={s.toastSub} numberOfLines={2}>{toast.message}</Text>
             </View>
-            <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+            <Ionicons name="close-outline" size={16} color="rgba(255,255,255,0.7)" />
           </Pressable>
         </Animated.View>
       )}
@@ -274,19 +278,19 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
           </View>
 
           <View style={s.titleRow}>
+            <Ionicons name="book-outline" size={20} color="#fff" />
             <Text style={s.title}>Issued Books</Text>
-            <View style={s.titleIcon}><Ionicons name="book-outline" size={22} color="#fff" /></View>
           </View>
 
           <View style={s.statsRow}>
-            <Stat label="Active" value={activeLoans.length.toString()} unit={activeLoans.length === 1 ? 'book' : 'books'} color={colors.textNavy} unitColor={colors.muted} bg={colors.card} />
-            <Stat label="Overdue" value={overdueLoans.length.toString()} unit={overdueLoans.length === 1 ? 'book' : 'books'} color={isDark ? colors.softRedText : C.primary} unitColor={colors.muted} bg={isDark ? '#2B141D' : '#FFE9E6'} />
-            <Stat label="Returned" value={history.length.toString()} unit={history.length === 1 ? 'book' : 'books'} color={colors.mintText} unitColor={colors.muted} bg={isDark ? '#102A24' : '#E3F8EE'} />
+            <Stat label="Active" value={activeLoans.length.toString()} unit={activeLoans.length === 1 ? 'book' : 'books'} color={colors.textNavy} unitColor={colors.muted} bg={colors.card} isDark={isDark} borderColor={colors.cardBorder} />
+            <Stat label="Overdue" value={overdueLoans.length.toString()} unit={overdueLoans.length === 1 ? 'book' : 'books'} color={isDark ? colors.softRedText : C.primary} unitColor={colors.muted} bg={isDark ? colors.card : '#FFE9E6'} isDark={isDark} borderColor={colors.cardBorder} />
+            <Stat label="Returned" value={history.length.toString()} unit={history.length === 1 ? 'book' : 'books'} color={colors.mintText} unitColor={colors.muted} bg={isDark ? colors.card : '#E3F8EE'} isDark={isDark} borderColor={colors.cardBorder} />
           </View>
         </LinearGradient>
 
         <View style={s.sectionRow}>
-          <View style={[s.sectionIcon, { backgroundColor: C.primary }]}><Ionicons name="book-outline" size={16} color="#fff" /></View>
+          <Ionicons name="book-outline" size={19} color={colors.muted} />
           <Text style={[s.sectionTitle, { color: colors.text }]}>Currently Issued</Text>
         </View>
 
@@ -299,7 +303,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
           const isRejected = item.latest_renewal?.status === 'rejected';
 
           return (
-            <View key={item.issue_id || item.book_id || index} style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+            <View key={item.issue_id || item.book_id || index} style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor }, isDark && { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor: colors.cardBorder }]}>
               <View style={{ flexDirection: 'row', width: '100%' }}>
                 <View style={[s.spine, { backgroundColor: hasPending ? '#F59E0B' : isRenewed ? '#6366F1' : C.green }]} />
                 <View style={[s.cardBody, { flex: 1, width: undefined }]}>
@@ -363,23 +367,23 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
                   <View style={s.btnRow}>
                     {hasPending ? (
                       <View style={[s.renew, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
-                        <Ionicons name="hourglass-outline" size={18} color={colors.amberText} />
+                        <Ionicons name="hourglass-outline" size={16} color={colors.amberText} />
                         <Text style={[s.renewText, { color: colors.amberText }]}>Request Pending</Text>
                       </View>
                     ) : isRenewed ? (
                       <View style={[s.renew, { backgroundColor: colors.fieldBg, borderColor: colors.fieldBorder }]}>
-                        <Ionicons name="checkmark-done" size={18} color={colors.mutedSoft} />
+                        <Ionicons name="checkmark-done-outline" size={16} color={colors.mutedSoft} />
                         <Text style={[s.renewText, { color: colors.mutedSoft }]}>Renewed (1/1)</Text>
                       </View>
                     ) : (
                       <Pressable style={({ pressed }) => [s.renew, { borderColor: isDark ? colors.cardBorder : C.neutral }, pressed && { backgroundColor: colors.paleBlue }]} onPress={() => openRenewalModal(item)} accessibilityRole="button" accessibilityLabel="Request Book Renewal">
-                        <Ionicons name="refresh" size={18} color={colors.text} />
+                        <Ionicons name="refresh-outline" size={16} color={colors.text} />
                         <Text style={[s.renewText, { color: colors.text }]}>{isRejected ? 'Re-request Renewal' : 'Renew Loan'}</Text>
                       </Pressable>
                     )}
 
                     <Pressable style={({ pressed }) => [s.qrBtn, pressed && { transform: [{ scale: 0.94 }] }]} onPress={() => handleQR(item.qr_code_string)} accessibilityRole="button" accessibilityLabel="Show QR code for return">
-                      <Ionicons name="qr-code-outline" size={22} color="#fff" />
+                      <Ionicons name="qr-code-outline" size={20} color="#fff" />
                     </Pressable>
                   </View>
                 </View>
@@ -394,7 +398,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
           const fineAmount = daysLate * 5;
 
           return (
-            <View key={item.issue_id || item.book_id || index} style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: 1.5, borderColor: isDark ? 'rgba(252,165,165,0.35)' : '#F6C4BF' }]}>
+            <View key={item.issue_id || item.book_id || index} style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: 1.5, borderColor: isDark ? 'rgba(252,165,165,0.35)' : '#F6C4BF' }, isDark && { elevation: 0, shadowOpacity: 0 }]}>
               <LinearGradient colors={[C.primary, C.tertiary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.banner}>
                 <Ionicons name="warning-outline" size={18} color="#fff" />
                 <Text style={s.bannerText}>OVERDUE BY {daysLate} {daysLate === 1 ? 'DAY' : 'DAYS'}</Text>
@@ -408,8 +412,8 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
                 <Text style={[s.author, { color: colors.muted }]}>{item.author || 'Unknown Author'}</Text>
                 <DateBox issued={item.issue_date || 'Unknown'} due={item.due_date || 'Unknown'} dueRed colors={colors} isDark={isDark} />
 
-                <View style={[s.fineBox, { backgroundColor: colors.softRed }]}>
-                  <View style={[s.fineIcon, { backgroundColor: isDark ? colors.card : '#fff', shadowColor: colors.shadowColor }]}><Ionicons name="cash-outline" size={22} color={isDark ? colors.softRedText : C.primary} /></View>
+                <View style={[s.fineRow, { borderColor: colors.divider }]}>
+                  <Ionicons name="cash-outline" size={18} color={isDark ? colors.softRedText : C.primary} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[s.fineTitle, { color: colors.text }]} numberOfLines={1}>Overdue Fine</Text>
                     <Text style={[s.fineSub, { color: colors.muted }]} numberOfLines={1}>₹5 per day fine rate</Text>
@@ -422,12 +426,12 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
 
                 {/* In-Person Librarian Desk Notice with QR Code Action */}
                 <View style={s.btnRow}>
-                  <View style={[s.deskNotice, { backgroundColor: colors.softRed, borderColor: isDark ? 'rgba(252,165,165,0.3)' : '#FCA5A5' }]}>
-                    <Ionicons name="storefront-outline" size={18} color={isDark ? colors.softRedText : C.primary} />
+                  <View style={[s.deskNotice, { backgroundColor: isDark ? 'transparent' : '#FEF2F2', borderColor: isDark ? 'rgba(252,165,165,0.32)' : '#FCA5A5' }]}>
+                    <Ionicons name="storefront-outline" size={17} color={isDark ? colors.softRedText : C.primary} />
                     <Text style={[s.deskNoticeText, { color: isDark ? colors.softRedText : C.primary }]} numberOfLines={2}>Settle fine & return book at the library counter</Text>
                   </View>
                   <Pressable style={({ pressed }) => [s.qrBtn, { backgroundColor: C.primary }, pressed && { transform: [{ scale: 0.94 }] }]} onPress={() => handleQR(item.qr_code_string)} accessibilityRole="button" accessibilityLabel="Show QR code for librarian">
-                    <Ionicons name="qr-code-outline" size={22} color="#fff" />
+                    <Ionicons name="qr-code-outline" size={20} color="#fff" />
                   </Pressable>
                 </View>
               </View>
@@ -444,7 +448,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
         {/* Past loans section with Wired-Up "View all" toggle */}
         <View style={[s.sectionRow, { justifyContent: 'space-between', marginTop: 30 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={[s.sectionIcon, { backgroundColor: C.navy }]}><Ionicons name="time-outline" size={17} color="#fff" /></View>
+            <Ionicons name="time-outline" size={19} color={colors.muted} />
             <Text style={[s.sectionTitle, { color: colors.text }]}>Borrowing History</Text>
           </View>
           {history.length > 0 && (
@@ -454,11 +458,11 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
           )}
         </View>
 
-        <View style={[s.card, { paddingHorizontal: 16, backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+        <View style={[s.card, { paddingHorizontal: 16, backgroundColor: colors.card, shadowColor: colors.shadowColor }, isDark && { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor: colors.cardBorder }]}>
           {displayedHistory.length > 0 ? (
             displayedHistory.map((item, index) => (
               <View key={item.issue_id || item.book_id || index} style={[s.hRow, index !== displayedHistory.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.divider }]}>
-                <View style={[s.hIcon, { backgroundColor: colors.paleBlue }]}><Ionicons name="book-outline" size={22} color={colors.textNavy} /></View>
+                <Ionicons name="book-outline" size={18} color={colors.muted} style={{ marginTop: 2, alignSelf: 'flex-start' }} />
                 <View style={{ flex: 1 }}>
                   <View style={s.hTop}>
                     <Text style={[s.hTitle, { color: colors.text }]} numberOfLines={1}>{item.book_name || item.title || 'Unknown Title'}</Text>
@@ -482,7 +486,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
       {/* Return QR Code Modal */}
       <Modal visible={qrModalVisible} transparent animationType="fade" onRequestClose={() => setQrModalVisible(false)}>
         <View style={[s.modalOverlay, { backgroundColor: colors.modalBackdrop }]}>
-          <View style={[s.modalContent, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+          <View style={[s.modalContent, { backgroundColor: colors.card, shadowColor: colors.shadowColor }, isDark && { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor: colors.cardBorder }]}>
             <Text style={[s.modalTitle, { color: colors.text }]}>Book Return QR</Text>
             <Text style={[s.modalSub, { color: colors.muted }]}>Present this QR code to the librarian at the desk</Text>
             <View style={[s.qrFrame, { borderColor: colors.cardBorder }]}>
@@ -510,15 +514,15 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
       >
         <View style={[s.modalOverlay, { backgroundColor: colors.modalBackdrop }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!submittingRenewal) setRenewalModalVisible(false); }} />
-          <View style={[s.renewalModalCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+          <View style={[s.renewalModalCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor }, isDark && { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor: colors.cardBorder }]}>
             <View style={s.renewalModalHeader}>
-              <View style={s.renewalModalIconWrap}><Ionicons name="refresh" size={20} color="#fff" /></View>
+              <Ionicons name="refresh-outline" size={20} color={isDark ? colors.softRedText : C.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={[s.renewalModalTitle, { color: colors.text }]}>Request Book Renewal</Text>
                 <Text style={[s.renewalModalSub, { color: colors.muted }]} numberOfLines={1}>{selectedLoan?.book_name || selectedLoan?.title || 'Selected Book'}</Text>
               </View>
               <Pressable onPress={() => { if (!submittingRenewal) setRenewalModalVisible(false); }} style={({ pressed }) => [s.renewalCloseBtn, { backgroundColor: colors.fieldBg }, pressed && { opacity: 0.7 }]} hitSlop={10}>
-                <Ionicons name="close" size={20} color={colors.text} />
+                <Ionicons name="close-outline" size={20} color={colors.text} />
               </Pressable>
             </View>
 
@@ -581,7 +585,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
                   <Text style={[s.previewLabel, { color: colors.muted }]}>Current Due</Text>
                   <Text style={[s.previewDate, { color: colors.text }]}>{selectedLoan?.due_date || 'N/A'}</Text>
                 </View>
-                <Ionicons name="arrow-forward" size={18} color={C.primary} style={{ marginHorizontal: 8 }} />
+                <Ionicons name="arrow-forward-outline" size={16} color={colors.muted} style={{ marginHorizontal: 8 }} />
                 <View style={{ flex: 1, alignItems: 'flex-end' }}>
                   <Text style={[s.previewLabel, { color: colors.muted }]}>Proposed Due</Text>
                   <Text style={[s.previewDate, { color: C.green }]}>{calculateProposedDueDate(selectedLoan?.due_date, activeDays)}</Text>
@@ -608,7 +612,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
                   <>
-                    <Ionicons name="send" size={16} color="#fff" />
+                    <Ionicons name="send-outline" size={16} color="#fff" />
                     <Text style={s.renewalSubmitText}>Submit Request</Text>
                   </>
                 )}
@@ -633,7 +637,6 @@ const s = StyleSheet.create({
   dot: { position: 'absolute', top: 10, right: 11, width: 8, height: 8, borderRadius: 4, backgroundColor: C.tertiary, borderWidth: 1.5, borderColor: C.navy },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 24 },
   title: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 28, color: '#fff', letterSpacing: -0.5 },
-  titleIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   statsRow: { flexDirection: 'row', gap: 10 },
   stat: { flex: 1, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 18, ...shadow },
   statLabel: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12.5, color: C.navy, marginBottom: 4 },
@@ -641,7 +644,6 @@ const s = StyleSheet.create({
   statNum: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 22, color: C.navyDeep, letterSpacing: -0.5 },
   statUnit: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 11.5, color: '#4B5563' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, marginTop: 28, marginBottom: 16 },
-  sectionIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 18, color: C.neutral },
   viewAll: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: C.primary },
   card: { marginHorizontal: 20, marginBottom: 16, backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden', ...shadow, flexDirection: 'column' },
@@ -666,8 +668,7 @@ const s = StyleSheet.create({
   bannerText: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 12.5, color: '#fff', flex: 1, letterSpacing: 0.5 },
   late: { backgroundColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
   lateText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11.5, color: '#fff' },
-  fineBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.redTint, borderRadius: 16, padding: 12, marginTop: 12, marginBottom: 12, width: '100%' },
-  fineIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadow, shadowOpacity: 0.05 },
+  fineRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12, marginTop: 8, marginBottom: 14, width: '100%' },
   fineTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: C.neutral, marginBottom: 1 },
   fineSub: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 11.5, color: '#4B5563' },
   fineAmt: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 19, color: C.primary, letterSpacing: -0.5 },
@@ -677,8 +678,7 @@ const s = StyleSheet.create({
   noticeBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 14 },
   noticeText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12, flex: 1, lineHeight: 16 },
   rejectedSub: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 11.5, color: '#7F1D1D', marginTop: 2, fontStyle: 'italic' },
-  hRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
-  hIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center' },
+  hRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16 },
   hTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   hTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14.5, color: C.neutral, flex: 1, paddingRight: 10 },
   hDates: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12, color: '#4B5563', marginTop: 4 },
@@ -695,12 +695,10 @@ const s = StyleSheet.create({
   modalCloseText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 16, color: C.navy },
   toastContainer: { position: 'absolute', left: 20, right: 20, zIndex: 9999, shadowColor: '#071B31', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
   toastBody: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#071B31', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.15)', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, width: '100%' },
-  toastIconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   toastTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: '#FFFFFF' },
   toastSub: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12, color: '#C9D6E8', marginTop: 1 },
   renewalModalCard: { backgroundColor: '#FFFFFF', borderRadius: 28, padding: 24, width: '100%', maxWidth: 380, ...shadow, shadowRadius: 32 },
-  renewalModalHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 18 },
-  renewalModalIconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
+  renewalModalHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
   renewalModalTitle: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 16.5, color: C.neutral },
   renewalModalSub: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12.5, color: '#4B5563', marginTop: 2 },
   renewalCloseBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center' },

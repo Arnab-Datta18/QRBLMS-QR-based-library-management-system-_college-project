@@ -15,6 +15,7 @@ import {
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { useTheme } from '../context/ThemeContext';
+import { stripNotificationEmojis, getNotificationVectorIcon } from '../utils/notificationIcons';
 
 // Exact TCEA college seal logo asset used in Login.tsx
 const TCEA_LOGO = require('../assets/logo.png');
@@ -59,6 +60,9 @@ export default function NotificationCategoryCard({
   });
 
   const { type, title, desc, time } = notification;
+  const cleanTitle = stripNotificationEmojis(title) || title;
+  const cleanDesc = stripNotificationEmojis(desc) || desc;
+  const categoryIcon = getNotificationVectorIcon(type, title);
   const data = notification.data || notification.meta || {};
 
   // Determine theme category
@@ -98,7 +102,7 @@ export default function NotificationCategoryCard({
     // ----------------------------------------------------
     if (isTheme1) {
       const isDue = type === 'due';
-      const iconName: keyof typeof Ionicons.glyphMap = isDue ? 'time-outline' : 'warning-outline';
+      const iconName = categoryIcon;
       const chipIcon: keyof typeof Ionicons.glyphMap = isDue ? 'time-outline' : 'cash-outline';
       const chipLabel = data.chipText || (isDue ? (data.dueDate ? `Due ${data.dueDate}` : 'Due Reminder') : (data.amount ? `Pending fine ₹${data.amount}` : 'Pending fine ₹50'));
 
@@ -125,11 +129,11 @@ export default function NotificationCategoryCard({
           {/* Content Row */}
           <View style={s.contentRow}>
             <View style={[s.iconTile, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-              <Ionicons name={iconName} size={23} color="#FFFFFF" />
+              <Ionicons name={iconName} size={20} color="#FFFFFF" />
             </View>
             <View style={s.textBlock}>
-              <Text style={[s.titleText, { color: '#FFFFFF' }]}>{title}</Text>
-              <Text style={[s.bodyText, { color: 'rgba(255,255,255,0.92)' }]}>{desc}</Text>
+              <Text style={[s.titleText, { color: '#FFFFFF' }]}>{cleanTitle}</Text>
+              <Text style={[s.bodyText, { color: 'rgba(255,255,255,0.92)' }]}>{cleanDesc}</Text>
               <View style={s.theme1Chip}>
                 <Ionicons name={chipIcon} size={14} color="#FFFFFF" />
                 <Text style={s.theme1ChipText}>{chipLabel}</Text>
@@ -145,9 +149,7 @@ export default function NotificationCategoryCard({
     // ----------------------------------------------------
     if (isTheme2) {
       const isSecurity = type === 'security';
-      const iconName: keyof typeof Ionicons.glyphMap = isSecurity
-        ? 'lock-closed-outline'
-        : 'cash-outline';
+      const iconName = categoryIcon;
       const rightChipText = data.chipText || (isSecurity ? 'Security' : (data.amount ? `+ ₹${data.amount}` : '+ ₹10'));
 
       return (
@@ -168,16 +170,16 @@ export default function NotificationCategoryCard({
           {/* Content Row */}
           <View style={s.contentRow}>
             <View style={[s.iconTile, { backgroundColor: colors.softRed }]}>
-              <Ionicons name={iconName} size={23} color={isDark ? colors.softRedText : '#C81E27'} />
+              <Ionicons name={iconName} size={20} color={isDark ? colors.softRedText : '#C81E27'} />
             </View>
             <View style={s.textBlock}>
               <View style={s.theme2TitleRow}>
-                <Text style={[s.titleText, { color: colors.text, flex: 1 }]}>{title}</Text>
+                <Text style={[s.titleText, { color: colors.text, flex: 1 }]}>{cleanTitle}</Text>
                 <View style={[s.theme2RightChip, { backgroundColor: colors.softRed }]}>
                   <Text style={[s.theme2RightChipText, { color: isDark ? colors.softRedText : '#C81E27' }]}>{rightChipText}</Text>
                 </View>
               </View>
-              <Text style={[s.bodyText, { color: colors.muted }]}>{desc}</Text>
+              <Text style={[s.bodyText, { color: colors.muted }]}>{cleanDesc}</Text>
             </View>
           </View>
         </View>
@@ -224,11 +226,11 @@ export default function NotificationCategoryCard({
           {/* Content Row */}
           <View style={s.contentRow}>
             <View style={[s.iconTile, { backgroundColor: colors.mint }]}>
-              <Ionicons name={iconName} size={23} color={colors.mintText} />
+              <Ionicons name={categoryIcon} size={20} color={colors.mintText} />
             </View>
             <View style={s.textBlock}>
-              <Text style={[s.titleText, { color: colors.text }]}>{title}</Text>
-              <Text style={[s.bodyText, { color: colors.muted }]}>{desc}</Text>
+              <Text style={[s.titleText, { color: colors.text }]}>{cleanTitle}</Text>
+              <Text style={[s.bodyText, { color: colors.muted }]}>{cleanDesc}</Text>
             </View>
           </View>
 
@@ -274,11 +276,11 @@ export default function NotificationCategoryCard({
           {/* Content Row */}
           <View style={s.contentRow}>
             <View style={[s.iconTile, { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
-              <Ionicons name={iconName} size={23} color="#FFFFFF" />
+              <Ionicons name={categoryIcon} size={20} color="#FFFFFF" />
             </View>
             <View style={s.textBlock}>
-              <Text style={[s.titleText, { color: '#FFFFFF' }]}>{title}</Text>
-              <Text style={[s.bodyText, { color: 'rgba(255,255,255,0.88)' }]}>{desc}</Text>
+              <Text style={[s.titleText, { color: '#FFFFFF' }]}>{cleanTitle}</Text>
+              <Text style={[s.bodyText, { color: 'rgba(255,255,255,0.88)' }]}>{cleanDesc}</Text>
               <View style={s.theme4Chip}>
                 <Text style={s.theme4ChipText}>{chipLabel}</Text>
               </View>
@@ -314,11 +316,11 @@ export default function NotificationCategoryCard({
         {/* Content Row */}
         <View style={s.contentRow}>
           <View style={[s.iconTile, { backgroundColor: '#D97706' }]}>
-            <Ionicons name="megaphone-outline" size={23} color="#FFFFFF" />
+            <Ionicons name={categoryIcon} size={20} color="#FFFFFF" />
           </View>
           <View style={s.textBlock}>
-            <Text style={[s.titleText, { color: isDark ? '#FEF3C7' : '#4A2C05' }]}>{title}</Text>
-            <Text style={[s.bodyText, { color: isDark ? '#FDE68A' : '#6B4208' }]}>{desc}</Text>
+            <Text style={[s.titleText, { color: isDark ? '#FEF3C7' : '#4A2C05' }]}>{cleanTitle}</Text>
+            <Text style={[s.bodyText, { color: isDark ? '#FDE68A' : '#6B4208' }]}>{cleanDesc}</Text>
             <View style={[s.theme5Chip, isDark && { backgroundColor: 'rgba(251,191,36,0.18)' }]}>
               <Ionicons name="people-outline" size={13} color={isDark ? '#FDE68A' : '#7A4A0A'} />
               <Text style={[s.theme5ChipText, isDark && { color: '#FDE68A' }]}>{broadcastLabel}</Text>

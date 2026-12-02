@@ -183,7 +183,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
           <Text style={s.subtitle}>TCEA Departmental Question Paper Archives</Text>
 
           <View style={[s.search, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
-            <Ionicons name="search" size={20} color={isDark ? colors.tertiary : C.primary} />
+            <Ionicons name="search-outline" size={18} color={colors.muted} />
             <TextInput
               style={[s.searchInput, { color: colors.text }]}
               value={query}
@@ -202,7 +202,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
 
         {list.length === 0 ? (
           <View style={s.empty}>
-            <Ionicons name="document-text-outline" size={36} color={colors.mutedSoft} />
+            <Ionicons name="document-text-outline" size={24} color={colors.mutedSoft} />
             <Text style={[s.emptyText, { color: colors.muted }]}>No papers found. Try a different search.</Text>
           </View>
         ) : (
@@ -210,7 +210,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
             <View key={p.paper_id ? String(p.paper_id) : `pyq-${index}`} style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
               <View style={s.cardTop}>
                 <LinearGradient colors={[C.tertiary, C.primary, '#A5141C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.pdf}>
-                  <Ionicons name="document-text" size={30} color="#fff" />
+                  <Ionicons name="document-text-outline" size={22} color="#fff" />
                   <Text style={s.pdfLabel}>PDF</Text>
                   <Text style={s.pdfSize}>{p.size || '1.4 MB'}</Text>
                 </LinearGradient>
@@ -229,7 +229,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
                   onPress={() => handleView(p)}
                   style={({ pressed }) => [s.view, { borderColor: isDark ? colors.cardBorder : C.navy }, pressed && { backgroundColor: colors.paleBlue }]}
                 >
-                  <Ionicons name="eye-outline" size={19} color={colors.textNavy} />
+                  <Ionicons name="eye-outline" size={18} color={colors.textNavy} />
                   <Text style={[s.viewText, { color: colors.textNavy }]}>View</Text>
                 </Pressable>
                 <Pressable 
@@ -237,7 +237,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
                   style={({ pressed }) => ({ flex: 1.3, transform: [{ scale: pressed ? 0.97 : 1 }] })}
                 >
                   <LinearGradient colors={['#10B981', '#0B8A5F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.download}>
-                    <Ionicons name="download-outline" size={19} color="#fff" />
+                    <Ionicons name="download-outline" size={18} color="#fff" />
                     <Text style={s.downloadText}>Download</Text>
                   </LinearGradient>
                 </Pressable>

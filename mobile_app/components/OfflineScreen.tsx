@@ -264,9 +264,9 @@ export default function OfflineScreen({ fontsLoaded, onConnected }: OfflineScree
                 end={{ x: 1, y: 1 }}
                 style={styles.iconBadge}
               >
-                <Ionicons name="cloud-offline-outline" size={38} color="#FFFFFF" />
+                <Ionicons name="cloud-offline-outline" size={24} color="#FFFFFF" />
                 <View style={styles.alertMiniDot}>
-                  <Ionicons name="alert" size={12} color="#FFFFFF" />
+                  <Ionicons name="alert-outline" size={11} color="#FFFFFF" />
                 </View>
               </LinearGradient>
             </View>

@@ -101,7 +101,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   return (
     <View style={[styles.errorCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }, style]}>
       <View style={[styles.errorIconWrap, { backgroundColor: colors.softRed }]}>
-        <Ionicons name="cloud-offline-outline" size={32} color={isDark ? colors.softRedText : '#C81E27'} />
+        <Ionicons name="cloud-offline-outline" size={24} color={isDark ? colors.softRedText : '#C81E27'} />
       </View>
       <Text style={[styles.errorTitle, { color: colors.text }]}>{title}</Text>
       <Text style={[styles.errorMessage, { color: colors.muted }]}>{message}</Text>

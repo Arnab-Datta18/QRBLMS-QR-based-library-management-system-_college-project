@@ -220,14 +220,12 @@ export default function Home({ navigation: propNav }: any) {
           ]}
         >
           <Pressable style={s.toastBody} onPress={hideToast}>
-            <View style={s.toastIconWrap}>
-              <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-            </View>
+            <Ionicons name="checkmark-circle-outline" size={18} color="#10B981" />
             <View style={{ flex: 1 }}>
               <Text style={s.toastTitle}>ID Copied to Clipboard</Text>
               <Text style={s.toastSub} numberOfLines={1}>{toastMessage}</Text>
             </View>
-            <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+            <Ionicons name="close-outline" size={16} color="rgba(255,255,255,0.7)" />
           </Pressable>
         </Animated.View>
       )}
@@ -284,7 +282,7 @@ export default function Home({ navigation: propNav }: any) {
               accessibilityLabel="Tap to expand Library Gatepass"
             >
               <View style={s.passHead}>
-                <View style={s.passIcon}><Ionicons name="qr-code-outline" size={20} color="#fff" /></View>
+                <Ionicons name="qr-code-outline" size={20} color={colors.textNavy} />
                 <View style={{ flex: 1 }}>
                   <Text style={[s.passTitle, { color: colors.text }]}>TCEA Library Gatepass</Text>
                   <Text style={[s.passSub, { color: colors.muted }]}>Campus library entry & circulation pass</Text>
@@ -321,20 +319,20 @@ export default function Home({ navigation: propNav }: any) {
 
         {/* Dynamic Stats Row */}
         <View style={s.statsRow}>
-          <View style={[s.stat, { backgroundColor: isDark ? 'rgba(200, 30, 39, 0.16)' : '#FEE2E2', borderWidth: isDark ? 1 : 0, borderColor: 'rgba(252,165,165,0.22)' }]}>
-            <View style={[s.statIcon, { backgroundColor: isDark ? 'rgba(200, 30, 39, 0.28)' : '#FECACA' }]}>
-              <Ionicons name="book-outline" size={21} color={isDark ? colors.softRedText : C.primary} />
-            </View>
+          <View style={[s.stat, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }]}>
+            <Ionicons name="book-outline" size={19} color={colors.muted} />
             <View>
               <Text style={[s.statBig, { color: colors.text }]}>{(data.active_issues || []).length} / 4</Text>
               <Text style={[s.statSmall, { color: colors.muted }]}>Issued Books</Text>
             </View>
           </View>
           
-          <View style={[s.stat, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#E0E7FF', borderWidth: isDark ? 1 : 0, borderColor: 'rgba(165,180,252,0.22)' }]}>
-            <View style={[s.statIcon, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#C7D2FE' }]}>
-              <Ionicons name="time-outline" size={21} color={isDark ? colors.indigoText : C.navy} />
-            </View>
+          <View style={[s.stat, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }]}>
+            <Ionicons
+              name="time-outline"
+              size={19}
+              color={nextDueDateText === 'Overdue' ? (isDark ? colors.softRedText : C.primary) : colors.muted}
+            />
             <View>
               <Text style={[s.statBig, { color: colors.text }, nextDueDateText === 'Overdue' && { color: isDark ? colors.softRedText : C.primary }]}>
                 {nextDueDateText}
@@ -411,9 +409,7 @@ export default function Home({ navigation: propNav }: any) {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setGatepassModalVisible(false)} />
           <View style={[s.gatepassCard, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
             <View style={s.gatepassTop}>
-              <View style={s.passIcon}>
-                <Ionicons name="qr-code-outline" size={20} color="#fff" />
-              </View>
+              <Ionicons name="qr-code-outline" size={20} color={colors.textNavy} />
               <View style={{ flex: 1 }}>
                 <Text style={[s.gatepassTitle, { color: colors.text }]}>TCEA Library Gatepass</Text>
                 <Text style={[s.gatepassSub, { color: colors.muted }]}>Techno College of Engineering Agartala</Text>
@@ -423,7 +419,7 @@ export default function Home({ navigation: propNav }: any) {
                 style={({ pressed }) => [s.gatepassCloseBtn, { backgroundColor: colors.fieldBg }, pressed && { opacity: 0.7 }]}
                 hitSlop={10}
               >
-                <Ionicons name="close" size={22} color={colors.text} />
+                <Ionicons name="close-outline" size={20} color={colors.text} />
               </Pressable>
             </View>
 
@@ -489,8 +485,7 @@ const s = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
   chipText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: '#fff' },
   pass: { borderRadius: 28, padding: 18, alignItems: 'center', ...shadow },
-  passHead: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%' },
-  passIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' },
+  passHead: { flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' },
   passTitle: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 14, color: C.neutral },
   passSub: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 11.5, color: '#4B5563' },
   active: { backgroundColor: C.mint, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
@@ -501,8 +496,7 @@ const s = StyleSheet.create({
   idText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 15, letterSpacing: 1.5, color: C.navy },
   hint: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12.5, color: '#475569', marginTop: 8 },
   statsRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, marginTop: 20 },
-  stat: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22 },
-  statIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  stat: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 15, borderRadius: 20 },
   statBig: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 19, color: C.neutral },
   statSmall: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12, color: '#4B5563' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, marginTop: 26, marginBottom: 12 },
@@ -562,14 +556,6 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     width: '100%',
-  },
-  toastIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(16, 185, 129, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   toastTitle: {
     fontFamily: 'PlusJakartaSans_700Bold',

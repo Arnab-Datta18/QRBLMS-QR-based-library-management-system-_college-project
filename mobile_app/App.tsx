@@ -79,10 +79,10 @@ function CustomTabBar({ state, navigation }: any) {
             }
           };
 
-          let iconName: any = 'home';
-          if (route.name === 'Home') iconName = 'home';
-          else if (route.name === 'Borrowed') iconName = 'book';
-          else if (route.name === 'Academics') iconName = 'school';
+          let iconName: keyof typeof Ionicons.glyphMap = 'home-outline';
+          if (route.name === 'Home') iconName = 'home-outline';
+          else if (route.name === 'Borrowed') iconName = 'book-outline';
+          else if (route.name === 'Academics') iconName = 'school-outline';
 
           return (
             <TouchableOpacity
@@ -93,8 +93,8 @@ function CustomTabBar({ state, navigation }: any) {
               style={[tabStyles.tabButton, isFocused && tabStyles.tabButtonFocused]}
             >
               <Ionicons 
-                name={isFocused ? iconName : `${iconName}-outline`} 
-                size={18} 
+                name={iconName} 
+                size={19} 
                 color={isFocused ? '#fff' : colors.tabInactiveText} 
               />
               {fontsLoaded && (

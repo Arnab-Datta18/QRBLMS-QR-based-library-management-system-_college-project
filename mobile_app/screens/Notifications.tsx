@@ -29,6 +29,7 @@ import {
 import { NotificationsSkeleton, ErrorState, withMinimumDelay } from '../components/Skeleton';
 import HeaderAvatarButton from '../components/HeaderAvatarButton';
 import { useTheme } from '../context/ThemeContext';
+import { stripNotificationEmojis, getNotificationVectorIcon } from '../utils/notificationIcons';
 
 // Color tokens strictly adhering to TCEA Library Design Spec
 const C = {
@@ -76,17 +77,17 @@ interface TypeConfig {
 }
 
 const TYPES: Record<NotificationType, TypeConfig> = {
-  due: { icon: 'time', bg: '#FFF1DB', fg: '#D97706' },
-  overdue: { icon: 'warning', bg: '#FDE7E4', fg: '#C81E27' },
-  fine: { icon: 'cash', bg: '#FDE7E4', fg: '#C81E27' },
-  issued: { icon: 'receipt', bg: '#D9F5E8', fg: '#0F7A4B' },
-  renewed: { icon: 'refresh-circle', bg: '#D9F5E8', fg: '#0F7A4B' },
-  returned: { icon: 'checkmark-circle', bg: '#D9F5E8', fg: '#0F7A4B' },
-  reserve: { icon: 'bookmark', bg: '#E6EAF8', fg: '#0B2C4D' },
-  paper: { icon: 'document-text', bg: '#E6EAF8', fg: '#0B2C4D' },
-  book: { icon: 'book', bg: '#E6EAF8', fg: '#0B2C4D' },
-  security: { icon: 'lock-closed', bg: '#FDE7E4', fg: '#C81E27' },
-  notice: { icon: 'megaphone', bg: '#FFF1DB', fg: '#D97706' },
+  due: { icon: 'time-outline', bg: '#FFF1DB', fg: '#D97706' },
+  overdue: { icon: 'alert-circle-outline', bg: '#FDE7E4', fg: '#C81E27' },
+  fine: { icon: 'cash-outline', bg: '#FDE7E4', fg: '#C81E27' },
+  issued: { icon: 'book-outline', bg: '#D9F5E8', fg: '#0F7A4B' },
+  renewed: { icon: 'refresh-outline', bg: '#D9F5E8', fg: '#0F7A4B' },
+  returned: { icon: 'checkmark-circle-outline', bg: '#D9F5E8', fg: '#0F7A4B' },
+  reserve: { icon: 'bookmark-outline', bg: '#E6EAF8', fg: '#0B2C4D' },
+  paper: { icon: 'document-text-outline', bg: '#E6EAF8', fg: '#0B2C4D' },
+  book: { icon: 'book-outline', bg: '#E6EAF8', fg: '#0B2C4D' },
+  security: { icon: 'lock-closed-outline', bg: '#FDE7E4', fg: '#C81E27' },
+  notice: { icon: 'megaphone-outline', bg: '#FFF1DB', fg: '#D97706' },
 };
 
 export type NotificationGroup = 'Today' | 'Yesterday' | 'Earlier';
@@ -450,7 +451,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+              <Ionicons name="chevron-back-outline" size={20} color="#FFFFFF" />
             </Pressable>
 
             <View style={s.brandCol}>
@@ -511,7 +512,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
               accessibilityRole="button"
               accessibilityLabel="Mark all read"
             >
-              <Ionicons name="checkmark-done" size={15} color={colors.mintText} />
+              <Ionicons name="checkmark-done-outline" size={15} color={colors.mintText} />
               <Text style={[s.markAllText, { color: colors.mintText }]}>Mark all read</Text>
             </Pressable>
           )}
@@ -520,9 +521,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
         {/* NOTIFICATION GROUPS OR EMPTY STATE */}
         {shown.length === 0 ? (
           <View style={s.emptyContainer}>
-            <View style={[s.emptyTile, { backgroundColor: colors.paleBlue }]}>
-              <Ionicons name="notifications-off-outline" size={34} color={colors.textNavy} />
-            </View>
+            <Ionicons name="notifications-off-outline" size={24} color={colors.mutedSoft} />
             <Text style={[s.emptyTitle, { color: colors.text }]}>
               {filter === 'unread' ? 'No unread notifications' : 'No notifications'}
             </Text>
@@ -538,10 +537,13 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
             return (
               <View key={group}>
                 <Text style={[s.groupHeader, { color: colors.textSecondary }]}>{group.toUpperCase()}</Text>
-                <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder }]}>
+                <View style={[s.card, { backgroundColor: colors.card, shadowColor: colors.shadowColor }, isDark && { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor: colors.cardBorder }]}>
                   {groupItems.map((item, index) => {
                     const typeConfig = TYPES[item.type] || TYPES.notice;
                     const isLast = index === groupItems.length - 1;
+                    const cleanTitle = stripNotificationEmojis(item.title) || item.title;
+                    const cleanDesc = stripNotificationEmojis(item.desc) || item.desc;
+                    const iconName = getNotificationVectorIcon(item.type, item.title);
 
                     return (
                       <View key={item.id}>
@@ -553,14 +555,14 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                             pressed && { backgroundColor: colors.pressedRow },
                           ]}
                           accessibilityRole="button"
-                          accessibilityLabel={item.title}
+                          accessibilityLabel={cleanTitle}
                         >
                           {/* Unread Left Spine */}
                           {item.unread && <View style={s.unreadSpine} />}
 
-                          {/* 46x46 Rounded-Square Tile */}
+                          {/* Rounded-Square Icon Tile */}
                           <View style={[s.iconTile, { backgroundColor: isDark ? colors.paleBlue : typeConfig.bg }]}>
-                            <Ionicons name={typeConfig.icon} size={22} color={isDark ? (typeConfig.fg === C.navy ? '#93C5FD' : typeConfig.fg) : typeConfig.fg} />
+                            <Ionicons name={iconName} size={20} color={isDark ? (typeConfig.fg === C.navy ? '#93C5FD' : typeConfig.fg) : typeConfig.fg} />
                           </View>
 
                           {/* Content Column */}
@@ -574,7 +576,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                                 ]}
                                 numberOfLines={1}
                               >
-                                {item.title}
+                                {cleanTitle}
                               </Text>
                               <Text style={[s.rowTime, { color: colors.mutedSoft }]}>{item.time}</Text>
                             </View>
@@ -582,7 +584,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
                               style={[s.rowDesc, { color: colors.muted }, item.unread && s.rowDescUnreadPadding]}
                               numberOfLines={2}
                             >
-                              {item.desc}
+                              {cleanDesc}
                             </Text>
                           </View>
 
@@ -887,14 +889,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 40,
-  },
-  emptyTile: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    backgroundColor: C.paleBlue,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   emptyTitle: {
     fontSize: 17,

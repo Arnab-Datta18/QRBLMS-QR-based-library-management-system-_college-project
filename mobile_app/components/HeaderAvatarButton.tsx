@@ -38,7 +38,7 @@ export default function HeaderAvatarButton({
     />
   ) : (
     <LinearGradient colors={['#E0533C', '#C81E27']} style={styles.fallbackGradient}>
-      <Ionicons name="person" size={20} color="#FFFFFF" />
+      <Ionicons name="person-outline" size={19} color="#FFFFFF" />
     </LinearGradient>
   );
 
