@@ -64,6 +64,8 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
   const [loaded] = useFonts({ PlusJakartaSans_500Medium, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [activeIssues, setActiveIssues] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -107,19 +109,25 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
     toastTimerRef.current = setTimeout(() => hideToast(), 3000);
   }, [hideToast, toastOpacity, toastTranslateY]);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       const studentId = await getStudentId();
       if (!studentId) {
-        setError('No student identity found. Please log in.');
+        if (!hasLoadedOnceRef.current) {
+          setError('No student identity found. Please log in.');
+        }
         return;
       }
-      const [dashboardRes, historyRes] = await withMinimumDelay(
-        Promise.all([getDashboard(studentId), getHistory(studentId)]),
-        2000
-      );
+      const fetchPair = () => Promise.all([getDashboard(studentId), getHistory(studentId)]);
+      const [dashboardRes, historyRes] = silent
+        ? await fetchPair()
+        : await withMinimumDelay(fetchPair(), 2000);
+      hasLoadedOnceRef.current = true;
+      setError(null);
       if (dashboardRes) {
         syncFromPayload(dashboardRes).catch(() => {});
       }
@@ -127,15 +135,28 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
       setHistory(historyRes?.history || []);
     } catch (err: any) {
       console.warn('Borrowed fetchData warning:', err);
-      setError(err?.response?.data?.message || err?.message || 'Unable to load loan records. Please check your network.');
+      if (!hasLoadedOnceRef.current) {
+        setError(err?.response?.data?.message || err?.message || 'Unable to load loan records. Please check your network.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [syncFromPayload]);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchData({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchData]);
+
   useFocusEffect(
     useCallback(() => {
-      fetchData();
+      fetchData({ silent: hasLoadedOnceRef.current });
     }, [fetchData])
   );
 
@@ -184,7 +205,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
       const res = await requestBookRenewal(studentId, selectedLoan.issue_id || selectedLoan.book_id, activeDays);
       setRenewalModalVisible(false);
       showToast('success', res?.message || `Extension request for +${activeDays} days submitted for librarian review.`);
-      fetchData();
+      fetchData({ silent: true });
     } catch (err: any) {
       const errorMsg = err?.response?.data?.message || err?.message || 'Failed to submit renewal request.';
       showToast('error', errorMsg);
@@ -208,7 +229,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.surface, justifyContent: 'center' }}>
         <StatusBar barStyle="light-content" />
-        <ErrorState title="Issued Books Offline" message={error} onRetry={fetchData} />
+        <ErrorState title="Issued Books Offline" message={error} onRetry={() => fetchData({ silent: false })} />
       </View>
     );
   }
@@ -257,7 +278,7 @@ export default function BorrowedScreen({ navigation: propNav }: any) {
         </Animated.View>
       )}
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchData} tintColor="#fff" />}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />}>
         {/* Colourful header */}
         <LinearGradient colors={colors.heroGradient} style={[s.header, { paddingTop: insets.top + 12 }]}>
           <View style={[s.blob, { width: 220, height: 220, top: -70, right: -60, backgroundColor: C.primary, opacity: 0.35 }]} />

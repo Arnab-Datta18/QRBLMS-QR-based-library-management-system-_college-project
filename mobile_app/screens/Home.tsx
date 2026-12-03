@@ -72,6 +72,8 @@ export default function Home({ navigation: propNav }: any) {
   const [fontsLoaded] = useFonts({ PlusJakartaSans_500Medium, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
   
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [data, setData] = useState<any>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -112,24 +114,29 @@ export default function Home({ navigation: propNav }: any) {
     }, 2000);
   }, [hideToast, toastOpacity, toastTranslateY]);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       const studentId = await getStudentId();
       if (!studentId) {
-        setError('No student identity found. Please log in.');
+        if (!hasLoadedOnceRef.current) {
+          setError('No student identity found. Please log in.');
+        }
         return;
       }
 
-      const [dashboardRes, catalogRes] = await withMinimumDelay(
-        Promise.all([
-          getDashboard(studentId),
-          getCatalog(studentId)
-        ]),
-        2000
-      );
-      
+      const fetchPair = () =>
+        Promise.all([getDashboard(studentId), getCatalog(studentId)]);
+
+      const [dashboardRes, catalogRes] = silent
+        ? await fetchPair()
+        : await withMinimumDelay(fetchPair(), 2000);
+
+      hasLoadedOnceRef.current = true;
+      setError(null);
       setData(dashboardRes);
       if (dashboardRes) {
         syncFromPayload(dashboardRes).catch(() => {});
@@ -137,15 +144,28 @@ export default function Home({ navigation: propNav }: any) {
       setCatalog(catalogRes?.books || []);
     } catch (err: any) {
       console.error('Home fetch error:', err);
-      setError(err?.response?.data?.message || err?.message || 'Unable to connect to library servers. Please check your network.');
+      if (!hasLoadedOnceRef.current) {
+        setError(err?.response?.data?.message || err?.message || 'Unable to connect to library servers. Please check your network.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [syncFromPayload]);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchData({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchData]);
+
   useFocusEffect(
     useCallback(() => {
-      fetchData();
+      fetchData({ silent: hasLoadedOnceRef.current });
     }, [fetchData])
   );
 
@@ -162,7 +182,7 @@ export default function Home({ navigation: propNav }: any) {
         <ErrorState
           title="Dashboard Offline"
           message={error}
-          onRetry={fetchData}
+          onRetry={() => fetchData({ silent: false })}
         />
       </View>
     );
@@ -234,7 +254,7 @@ export default function Home({ navigation: propNav }: any) {
         contentContainerStyle={{ paddingBottom: 130 }} 
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={fetchData} tintColor="#fff" />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />
         }
       >
         {/* Colourful header */}

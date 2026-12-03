@@ -99,6 +99,8 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
@@ -152,16 +154,24 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
     toastTimerRef.current = setTimeout(() => hideToast(), 2800);
   }, [hideToast, toastOpacity, toastTranslateY]);
 
-  const fetchProfile = useCallback(async () => {
+  const fetchProfile = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       const sid = await getStudentId();
       if (!sid) {
-        setError('No student identity found. Please log in.');
+        if (!hasLoadedOnceRef.current) {
+          setError('No student identity found. Please log in.');
+        }
         return;
       }
-      const res = await withMinimumDelay(getDashboard(sid), 2000);
+      const res = silent
+        ? await getDashboard(sid)
+        : await withMinimumDelay(getDashboard(sid), 2000);
+      hasLoadedOnceRef.current = true;
+      setError(null);
       setData(res);
       setEmailInput(res?.email || '');
       setPhoneInput(res?.phone || '');
@@ -174,15 +184,28 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
       }
     } catch (err: any) {
       console.warn('Profile fetch error:', err);
-      setError(err?.response?.data?.message || err?.message || 'Unable to connect to profile services. Please check your connection.');
+      if (!hasLoadedOnceRef.current) {
+        setError(err?.response?.data?.message || err?.message || 'Unable to connect to profile services. Please check your connection.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [syncFromPayload]);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchProfile({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchProfile]);
+
   useFocusEffect(
     useCallback(() => {
-      fetchProfile();
+      fetchProfile({ silent: hasLoadedOnceRef.current });
     }, [fetchProfile])
   );
 
@@ -456,7 +479,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
         <ErrorState
           title="Profile Offline"
           message={error}
-          onRetry={fetchProfile}
+          onRetry={() => fetchProfile({ silent: false })}
         />
       </View>
     );
@@ -521,7 +544,7 @@ export default function Profile({ navigation, onLogout }: ProfileProps) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={fetchProfile} tintColor="#fff" />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />
           }
         >
           {/* HEADER WITH GRADIENT & GLOW BLOBS */}

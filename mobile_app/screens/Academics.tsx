@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, StatusBar, Alert, Platform, RefreshControl } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,32 +29,55 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
   
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [papers, setPapers] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPYQs = useCallback(async () => {
+  const fetchPYQs = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       const studentId = await getStudentId();
       if (!studentId) {
-        setError('No student identity found. Please log in.');
+        if (!hasLoadedOnceRef.current) {
+          setError('No student identity found. Please log in.');
+        }
         return;
       }
 
-      const response = await withMinimumDelay(getPyqs(studentId), 2000);
+      const response = silent
+        ? await getPyqs(studentId)
+        : await withMinimumDelay(getPyqs(studentId), 2000);
+      hasLoadedOnceRef.current = true;
+      setError(null);
       setPapers(response?.pyqs || []);
     } catch (err: any) {
       console.warn('Academics fetch notice:', err);
-      setError(err?.response?.data?.message || err?.message || 'Unable to connect to question paper archives. Please check your network.');
+      if (!hasLoadedOnceRef.current) {
+        setError(err?.response?.data?.message || err?.message || 'Unable to connect to question paper archives. Please check your network.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchPYQs({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchPYQs]);
+
   useFocusEffect(
     useCallback(() => {
-      fetchPYQs();
+      fetchPYQs({ silent: hasLoadedOnceRef.current });
     }, [fetchPYQs])
   );
 
@@ -137,7 +160,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
         <ErrorState
           title="Question Paper Archives Unavailable"
           message={error}
-          onRetry={fetchPYQs}
+          onRetry={() => fetchPYQs({ silent: false })}
         />
       </View>
     );
@@ -150,7 +173,7 @@ export default function AcademicsScreen({ navigation: propNav }: any) {
         contentContainerStyle={{ paddingBottom: 130 }} 
         showsVerticalScrollIndicator={false} 
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchPYQs} tintColor="#fff" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#fff" />}
       >
         {/* Colourful header */}
         <LinearGradient colors={colors.heroGradient} style={[s.header, { paddingTop: insets.top + 12 }]}>

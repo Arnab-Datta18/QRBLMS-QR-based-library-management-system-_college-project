@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -323,6 +323,8 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
+  const studentIdRef = useRef<string>('');
   const [error, setError] = useState<string | null>(null);
   const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
   const [studentId, setStudentId] = useState<string>('');
@@ -330,39 +332,57 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
   const unreadCount = notifications.filter(n => n.unread).length;
   const shown = filter === 'unread' ? notifications.filter(n => n.unread) : notifications;
 
-  const fetchLiveNotifications = useCallback(async (sid?: string) => {
+  const fetchLiveNotifications = useCallback(async ({ silent = false, sid }: { silent?: boolean; sid?: string } = {}) => {
     try {
-      setLoading(true);
-      setError(null);
-      const activeSid = sid || studentId || (await getStudentId());
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      const activeSid = sid || studentIdRef.current || (await getStudentId());
       if (!activeSid) {
-        setError('No student identity found. Please log in.');
+        if (!hasLoadedOnceRef.current) {
+          setError('No student identity found. Please log in.');
+        }
         return;
       }
-      if (!studentId) setStudentId(activeSid);
+      if (!studentIdRef.current) {
+        studentIdRef.current = activeSid;
+        setStudentId(activeSid);
+      }
 
-      const res = await withMinimumDelay(getNotifications(activeSid), 2000);
+      const res = silent
+        ? await getNotifications(activeSid)
+        : await withMinimumDelay(getNotifications(activeSid), 2000);
+      hasLoadedOnceRef.current = true;
+      setError(null);
       if (res && res.notifications && Array.isArray(res.notifications)) {
         setNotifications(res.notifications.map(formatNotificationItemForIST));
       }
     } catch (err: any) {
       console.warn('Failed to fetch live notifications:', err);
-      setError(err?.response?.data?.message || err?.message || 'Unable to connect to notification services. Please check your network.');
+      if (!hasLoadedOnceRef.current) {
+        setError(err?.response?.data?.message || err?.message || 'Unable to connect to notification services. Please check your network.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
-  }, [studentId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      fetchLiveNotifications();
+      fetchLiveNotifications({ silent: hasLoadedOnceRef.current });
     }, [fetchLiveNotifications])
   );
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchLiveNotifications();
-    setRefreshing(false);
+    try {
+      await fetchLiveNotifications({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
   }, [fetchLiveNotifications]);
 
   const handleMarkAllRead = async () => {
@@ -417,7 +437,7 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
         <ErrorState
           title="Notifications Offline"
           message={error}
-          onRetry={() => fetchLiveNotifications()}
+          onRetry={() => fetchLiveNotifications({ silent: false })}
         />
       </View>
     );
