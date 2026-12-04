@@ -14,6 +14,7 @@
         
         html, body {
             overflow-x: hidden;
+            max-width: 100%;
             width: 100%;
             margin: 0;
             padding: 0;
@@ -41,6 +42,8 @@
             min-height: 100dvh;
             position: relative;
             width: 100%;
+            max-width: 100%;
+            overflow-x: clip;
         }
 
         /* --- TASK 2: SIDEBAR & FIXED SIGN OUT --- */
@@ -168,11 +171,32 @@
         /* --- MAIN CONTENT --- */
         .main-content {
             flex: 1;
+            min-width: 0;
+            max-width: 100%;
             margin-left: 260px;
             padding: 40px;
             width: calc(100% - 260px);
             min-height: 100vh;
             min-height: 100dvh;
+        }
+
+        .main-content .row > * {
+            min-width: 0;
+        }
+
+        .table-responsive {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
         }
 
         /* Header Elements */
@@ -208,6 +232,7 @@
             background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
             border: 1px solid rgba(255, 255, 255, 1);
             border-radius: 16px; box-shadow: 0 15px 35px rgba(0,0,0,0.2); padding: 28px 24px; height: 100%; display: flex; flex-direction: column;
+            min-width: 0; max-width: 100%; width: 100%;
         }
 
         /* --- QUICK ACTION BUTTONS (Standardized 12px radius, monochrome outline icons) --- */
@@ -306,6 +331,10 @@
             border-radius: 12px;
             padding: 12px 14px;
             transition: border-color 0.2s ease;
+            min-width: 0;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
         .general-history-item:hover {
             border-color: #cbd5e1;
@@ -352,6 +381,12 @@
         @media (max-width: 768px) {
             .mobile-topbar {
                 display: flex !important;
+                gap: 8px;
+                padding: 10px 14px;
+            }
+            .mobile-topbar-brand {
+                white-space: nowrap;
+                font-size: 0.95rem !important;
             }
             .sidebar {
                 transform: translateX(-100%);
@@ -364,12 +399,20 @@
             }
             .main-content {
                 width: 100%;
+                max-width: 100%;
+                min-width: 0;
                 margin-left: 0;
-                padding: 16px;
+                padding: 14px;
             }
             .glass-panel {
-                padding: 20px 16px;
-                margin-bottom: 20px;
+                padding: 18px 15px;
+                margin-bottom: 0;
+                width: 100%;
+                min-width: 0;
+            }
+            .flash-msg {
+                border-radius: 14px !important;
+                word-break: break-word;
             }
             .stat-card {
                 padding: 20px 18px;
@@ -381,6 +424,135 @@
                 flex-direction: column;
                 align-items: flex-start !important;
                 gap: 12px;
+            }
+            .monthly-report-head {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 12px;
+            }
+            .monthly-report-head .btn-slate {
+                width: 100%;
+                justify-content: center;
+                min-height: 44px;
+            }
+            .filter-tabs-wrap {
+                width: 100%;
+                flex-wrap: wrap !important;
+            }
+            .filter-pill-btn {
+                padding: 6px 12px;
+                font-size: 0.8rem;
+                min-height: 36px;
+            }
+            .reset-password-form {
+                max-width: 100% !important;
+                width: 100%;
+            }
+            .input-group-custom {
+                flex-direction: column !important;
+                gap: 10px;
+                width: 100%;
+            }
+            .input-group-custom > .form-control {
+                width: 100% !important;
+                flex: 0 0 auto !important;
+                margin-left: 0 !important;
+                border-radius: 12px !important;
+                min-height: 46px;
+            }
+            .input-group-custom > .btn-reset-slate {
+                width: 100% !important;
+                margin-left: 0 !important;
+                border-radius: 12px !important;
+                min-height: 46px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            input.form-control,
+            textarea.form-control {
+                font-size: 16px !important;
+                width: 100%;
+            }
+            #generalTitleInput {
+                min-height: 46px;
+            }
+            #generalMessageInput {
+                min-height: 108px;
+            }
+            .general-submit-row {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 10px !important;
+            }
+            #openConfirmBroadcastBtn {
+                width: 100% !important;
+                min-height: 46px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .chart-wrapper {
+                height: 250px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .mobile-topbar {
+                padding: 10px 12px;
+            }
+            .mobile-topbar-brand {
+                font-size: 0.88rem !important;
+            }
+            .main-content {
+                padding: 12px;
+            }
+            .glass-panel {
+                padding: 16px 13px;
+                border-radius: 14px;
+            }
+            .stat-card {
+                padding: 18px 16px;
+                border-radius: 14px;
+            }
+            .stat-number {
+                font-size: 2rem;
+            }
+            .monthly-metrics-row {
+                row-gap: 12px;
+            }
+            .monthly-metrics-row > div {
+                flex: 0 0 100%;
+                max-width: 100%;
+                border-right: 0 !important;
+                border-bottom: 1px solid #e2e8f0;
+                padding-bottom: 10px;
+            }
+            .monthly-metrics-row > div:last-child {
+                border-bottom: 0;
+                padding-bottom: 0;
+            }
+            .renewal-chip {
+                padding: 7px 12px;
+                font-size: 0.8rem;
+                max-width: 100%;
+                white-space: normal;
+                text-align: left;
+            }
+            .general-history-head {
+                flex-direction: column !important;
+                align-items: flex-start !important;
+                gap: 6px !important;
+            }
+            .modal-footer-stack {
+                flex-direction: column-reverse !important;
+            }
+            .modal-footer-stack > button {
+                width: 100% !important;
+                min-height: 44px;
+            }
+            .chart-wrapper {
+                height: 225px;
             }
         }
     </style>
@@ -397,7 +569,7 @@
                 <i class="bi bi-list"></i>
             </button>
             <img src="{{ url_for('static', filename='logo.png') }}" alt="TCEA Logo" style="height: 32px;" onerror="this.style.display='none'">
-            <span class="fw-bold fs-6 text-dark tracking-wider mb-0">TCEA LIBRARY</span>
+            <span class="fw-bold fs-6 text-dark tracking-wider mb-0 mobile-topbar-brand">TCEA LIBRARY</span>
         </div>
         <div>
             <button class="btn btn-sm btn-dark rounded-pill px-3 py-1 d-flex align-items-center shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#adminModal">
@@ -430,7 +602,6 @@
                     <!-- Task 2: MANAGE Category Label with enhanced spacing -->
                     <h6 class="mt-4 mb-2 ms-2 fw-bold text-muted tracking-wider text-uppercase sidebar-heading" style="font-size: 0.85rem;">MANAGE</h6>
                     <a href="{{ url_for('web.inventory') }}" class="nav-link"><i class="bi bi-box-seam"></i> Inventory</a>
-                    <a href="#generalInfoSection" class="nav-link"><i class="bi bi-megaphone"></i> General Info</a>
                     <a href="#renewalsSection" class="nav-link d-flex align-items-center justify-content-between">
                         <span><i class="bi bi-arrow-repeat me-2"></i> Renewals</span>
                         {% if pending_renewals_count > 0 %}
@@ -439,6 +610,7 @@
                     </a>
                     <a href="{{ url_for('web.papers_page') }}" class="nav-link"><i class="bi bi-cloud-arrow-up"></i> PYQ Papers</a>
                     <a href="{{ url_for('web.print_qrs') }}" class="nav-link"><i class="bi bi-printer"></i> Print QR</a>
+                    <a href="#generalInfoSection" class="nav-link"><i class="bi bi-megaphone"></i> General Info</a>
                 </nav>
             </div>
 
@@ -468,8 +640,8 @@
             <div class="d-flex justify-content-between align-items-end mb-4 dashboard-header">
                 <div>
                     <h1 class="fw-bold header-title mb-1">Command Center</h1>
-                    <div class="d-flex align-items-center">
-                        <p class="mb-0 fs-6 header-subtitle me-3">Welcome back, <strong>Admin</strong>.</p>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <p class="mb-0 fs-6 header-subtitle me-2">Welcome back, <strong>Admin</strong>.</p>
                         <span class="badge bg-dark border border-secondary text-light rounded-pill px-3 py-2 d-flex align-items-center shadow-sm">
                             <span class="system-online-indicator me-2"></span> System Online
                         </span>
@@ -507,7 +679,7 @@
                 <!-- Task 3 & 4: Monthly Transaction Report with tightened spacing and H2 without text-uppercase -->
                 <div class="col-lg-7">
                     <div class="glass-panel py-4">
-                        <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div class="d-flex justify-content-between align-items-start mb-3 monthly-report-head">
                             <div>
                                 <h2 class="h5 fw-bold text-dark mb-1"><i class="bi bi-bar-chart-line me-2" style="color: #DA291C;"></i> Monthly Transaction Report</h2>
                                 <p class="text-muted small mb-0">Generate a complete history log for auditing purposes.</p>
@@ -518,7 +690,7 @@
                             </a>
                         </div>
 
-                        <div class="row text-center mt-3 pt-3 border-top">
+                        <div class="row text-center mt-3 pt-3 border-top monthly-metrics-row">
                             <div class="col-4 border-end">
                                 <h2 class="fw-bold text-info mb-0">{{ issues_month }}</h2>
                                 <span class="small fw-bold text-muted text-uppercase" style="letter-spacing: 1px;">Issues</span>
@@ -565,90 +737,6 @@
                 </div>
             </div>
 
-            <!-- General Information Student Broadcast Section -->
-            <div class="row mb-4" id="generalInfoSection">
-                <div class="col-12">
-                    <div class="glass-panel">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                            <div>
-                                <h2 class="h5 fw-bold text-dark mb-1 d-flex align-items-center">
-                                    <i class="bi bi-megaphone me-2" style="color: #DA291C;"></i> General Information
-                                    <span class="badge bg-light text-dark border rounded-pill ms-2 font-monospace">{{ user_count }} Students</span>
-                                </h2>
-                                <p class="text-muted small mb-0">Broadcast library notices and emergency alerts to all registered students (in-app + high-priority offline-queued push).</p>
-                            </div>
-                        </div>
-
-                        <div class="row g-4">
-                            <div class="col-lg-7">
-                                <label class="text-secondary fw-bold small mb-2 d-block">Quick Preset Templates</label>
-                                <div class="d-flex flex-wrap gap-2 mb-3">
-                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('closed', this)">Library Closed Tomorrow</button>
-                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('holiday', this)">Holiday Notice</button>
-                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('timing', this)">Timing Update</button>
-                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('general', this)">General Notice</button>
-                                </div>
-
-                                <form id="generalNotificationForm" action="{{ url_for('web.send_general_notification') }}" method="POST">
-                                    <div class="mb-3">
-                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <label for="generalTitleInput" class="text-secondary fw-bold small ms-1 mb-0">Announcement Title</label>
-                                            <span class="small text-muted font-monospace" id="generalTitleCount">0 / 100</span>
-                                        </div>
-                                        <input type="text" id="generalTitleInput" name="title" class="form-control" maxlength="100" placeholder="e.g., Library Closed Tomorrow" required>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <label for="generalMessageInput" class="text-secondary fw-bold small ms-1 mb-0">Message</label>
-                                            <span class="small text-muted font-monospace" id="generalMessageCount">0 / 500</span>
-                                        </div>
-                                        <textarea id="generalMessageInput" name="message" rows="3" class="form-control" maxlength="500" placeholder="Write clear details for all students..." required></textarea>
-                                    </div>
-
-                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                        <span class="small text-muted"><i class="bi bi-shield-check me-1"></i>Confirmation dialog appears before sending</span>
-                                        <button type="button" id="openConfirmBroadcastBtn" class="btn btn-tcea-danger px-4" onclick="openBroadcastConfirmModal()">
-                                            <i class="bi bi-send me-2"></i> Send to All Students
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-
-                            <div class="col-lg-5">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="text-secondary fw-bold small">Recent General Announcements</span>
-                                    <span class="small text-muted font-monospace">Latest {{ recent_general_notifications|length if recent_general_notifications else 0 }}</span>
-                                </div>
-
-                                {% if recent_general_notifications %}
-                                <div class="d-flex flex-column gap-2">
-                                    {% for item in recent_general_notifications %}
-                                    <div class="general-history-item">
-                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                                            <div class="fw-bold text-dark small">{{ item.title }}</div>
-                                            <span class="badge bg-light text-dark border rounded-pill font-monospace" style="font-size: 0.72rem;">{{ item.recipient_count }} students</span>
-                                        </div>
-                                        <p class="text-muted mb-1" style="font-size: 0.82rem; line-height: 1.35;">{{ item.message_snippet }}</p>
-                                        <div class="text-muted font-monospace" style="font-size: 0.72rem;">
-                                            <i class="bi bi-clock me-1"></i>{{ item.sent_at_ist or 'Recently' }}
-                                        </div>
-                                    </div>
-                                    {% endfor %}
-                                </div>
-                                {% else %}
-                                <div class="text-center py-4 px-3 rounded-3 border border-dashed text-muted bg-light bg-opacity-50">
-                                    <i class="bi bi-megaphone fs-4 d-block mb-1"></i>
-                                    <div class="small fw-semibold text-dark">No announcements sent yet</div>
-                                    <div style="font-size: 0.78rem;">Recent broadcasts will appear here with IST timestamps.</div>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <!-- Task 4: H2 Library Inventory Analytics -->
             <div class="row mb-4">
                 <div class="col-12">
@@ -656,7 +744,7 @@
                         <h2 class="h5 fw-bold text-dark mb-4">
                             <i class="bi bi-bar-chart-line me-2" style="color: #DA291C;"></i> Library Inventory Analytics
                         </h2>
-                        <div style="height: 300px; width: 100%;">
+                        <div class="chart-wrapper">
                             <canvas id="libraryChart"></canvas>
                         </div>
                     </div>
@@ -669,18 +757,18 @@
                     <div class="glass-panel">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
                             <div>
-                                <h2 class="h5 fw-bold text-dark mb-1 d-flex align-items-center">
-                                    <i class="bi bi-arrow-repeat me-2" style="color: #DA291C;"></i> Loan Renewal Requests
+                                <h2 class="h5 fw-bold text-dark mb-1 d-flex flex-wrap align-items-center gap-2">
+                                    <span><i class="bi bi-arrow-repeat me-2" style="color: #DA291C;"></i> Loan Renewal Requests</span>
                                     {% if pending_renewals_count > 0 %}
-                                    <span class="badge rounded-pill bg-danger ms-2 font-monospace">{{ pending_renewals_count }} Pending</span>
+                                    <span class="badge rounded-pill bg-danger font-monospace">{{ pending_renewals_count }} Pending</span>
                                     {% else %}
-                                    <span class="badge rounded-pill bg-secondary ms-2 font-monospace">0 Pending</span>
+                                    <span class="badge rounded-pill bg-secondary font-monospace">0 Pending</span>
                                     {% endif %}
                                 </h2>
                                 <p class="text-muted small mb-0">Review student requests to extend loan due dates (up to 180 days per semester policy).</p>
                             </div>
                             <!-- Filter Tabs -->
-                            <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center gap-2 filter-tabs-wrap">
                                 <button type="button" class="filter-pill-btn {% if pending_renewals_count > 0 %}active{% endif %}" onclick="filterRenewals('pending', this)">
                                     Pending {% if pending_renewals_count > 0 %}<span class="badge bg-danger rounded-pill ms-1">{{ pending_renewals_count }}</span>{% endif %}
                                 </button>
@@ -778,7 +866,7 @@
             </div>
 
             <!-- Task 4 & 5: Reset Student Password with H2 and Slate Action -->
-            <div class="row">
+            <div class="row mb-4" id="passwordResetSection">
                 <div class="col-12">
                     <div class="glass-panel">
                         <div class="d-flex align-items-center mb-3">
@@ -786,12 +874,96 @@
                         </div>
                         <p class="text-muted small mb-3">If a student forgets their password, enter their ID below. This instantly resets their password back to their default Student ID (Roll Number).</p>
 
-                        <form action="{{ url_for('auth.reset_student_password') }}" method="POST" style="max-width: 500px; width: 100%;" onsubmit="smartLoadingBtn(this.querySelector('button'), 'Resetting...')">
+                        <form action="{{ url_for('auth.reset_student_password') }}" method="POST" class="reset-password-form" style="max-width: 500px; width: 100%;" onsubmit="smartLoadingBtn(this.querySelector('button'), 'Resetting...')">
                             <div class="input-group input-group-custom">
                                 <input type="text" name="student_id" class="form-control" placeholder="Student Roll Number (e.g., CSE01)" required>
                                 <button type="submit" class="btn btn-reset-slate"><i class="bi bi-arrow-counterclockwise me-1"></i> Reset</button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- General Information Student Broadcast Section (Positioned at bottom below Student Password Reset) -->
+            <div class="row" id="generalInfoSection">
+                <div class="col-12">
+                    <div class="glass-panel">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                            <div>
+                                <h2 class="h5 fw-bold text-dark mb-1 d-flex flex-wrap align-items-center gap-2">
+                                    <span><i class="bi bi-megaphone me-2" style="color: #DA291C;"></i> General Information</span>
+                                    <span class="badge bg-light text-dark border rounded-pill font-monospace">{{ user_count }} Students</span>
+                                </h2>
+                                <p class="text-muted small mb-0">Broadcast library notices and emergency alerts to all registered students (in-app + high-priority offline-queued push).</p>
+                            </div>
+                        </div>
+
+                        <div class="row g-4 general-info-grid">
+                            <div class="col-12 col-lg-7">
+                                <label class="text-secondary fw-bold small mb-2 d-block">Quick Preset Templates</label>
+                                <div class="d-flex flex-wrap gap-2 mb-3 general-chips-wrap">
+                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('closed', this)">Library Closed Tomorrow</button>
+                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('holiday', this)">Holiday Notice</button>
+                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('timing', this)">Timing Update</button>
+                                    <button type="button" class="renewal-chip general-preset-chip" onclick="applyGeneralPreset('general', this)">General Notice</button>
+                                </div>
+
+                                <form id="generalNotificationForm" action="{{ url_for('web.send_general_notification') }}" method="POST">
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                                            <label for="generalTitleInput" class="text-secondary fw-bold small ms-1 mb-0">Announcement Title</label>
+                                            <span class="small text-muted font-monospace" id="generalTitleCount">0 / 100</span>
+                                        </div>
+                                        <input type="text" id="generalTitleInput" name="title" class="form-control" maxlength="100" placeholder="e.g., Library Closed Tomorrow" required>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                                            <label for="generalMessageInput" class="text-secondary fw-bold small ms-1 mb-0">Message</label>
+                                            <span class="small text-muted font-monospace" id="generalMessageCount">0 / 500</span>
+                                        </div>
+                                        <textarea id="generalMessageInput" name="message" rows="3" class="form-control" maxlength="500" placeholder="Write clear details for all students..." required></textarea>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 general-submit-row">
+                                        <span class="small text-muted"><i class="bi bi-shield-check me-1"></i>Confirmation dialog appears before sending</span>
+                                        <button type="button" id="openConfirmBroadcastBtn" class="btn btn-tcea-danger px-4" onclick="openBroadcastConfirmModal()">
+                                            <i class="bi bi-send me-2"></i> Send to All Students
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div class="col-12 col-lg-5">
+                                <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                                    <span class="text-secondary fw-bold small">Recent General Announcements</span>
+                                    <span class="small text-muted font-monospace">Latest {{ recent_general_notifications|length if recent_general_notifications else 0 }}</span>
+                                </div>
+
+                                {% if recent_general_notifications %}
+                                <div class="d-flex flex-column gap-2">
+                                    {% for item in recent_general_notifications %}
+                                    <div class="general-history-item">
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1 general-history-head">
+                                            <div class="fw-bold text-dark small" style="min-width: 0; overflow-wrap: anywhere;">{{ item.title }}</div>
+                                            <span class="badge bg-light text-dark border rounded-pill font-monospace flex-shrink-0" style="font-size: 0.72rem;">{{ item.recipient_count }} students</span>
+                                        </div>
+                                        <p class="text-muted mb-1" style="font-size: 0.82rem; line-height: 1.35; overflow-wrap: anywhere;">{{ item.message_snippet }}</p>
+                                        <div class="text-muted font-monospace" style="font-size: 0.72rem; overflow-wrap: anywhere;">
+                                            <i class="bi bi-clock me-1"></i>{{ item.sent_at_ist or 'Recently' }}
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% else %}
+                                <div class="text-center py-4 px-3 rounded-3 border border-dashed text-muted bg-light bg-opacity-50">
+                                    <i class="bi bi-megaphone fs-4 d-block mb-1"></i>
+                                    <div class="small fw-semibold text-dark">No announcements sent yet</div>
+                                    <div style="font-size: 0.78rem;">Recent broadcasts will appear here with IST timestamps.</div>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -816,7 +988,7 @@
                         <div class="fw-bold text-dark mb-1" id="previewBroadcastTitle"></div>
                         <div class="small text-secondary" id="previewBroadcastMessage" style="white-space: pre-wrap;"></div>
                     </div>
-                    <div class="d-flex gap-2 justify-content-end">
+                    <div class="d-flex gap-2 justify-content-end modal-footer-stack">
                         <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
                         <button type="button" id="confirmSendBroadcastBtn" class="btn btn-tcea-danger rounded-pill px-4" onclick="submitConfirmedBroadcast()">
                             <i class="bi bi-send-fill me-1"></i> Confirm &amp; Send
@@ -851,7 +1023,7 @@
                             <label class="text-secondary fw-bold small ms-1 mb-1">Reason / Librarian Note</label>
                             <textarea id="rejectReasonInput" name="reason" rows="3" class="form-control bg-white shadow-sm" placeholder="Enter reason for rejection..." required></textarea>
                         </div>
-                        <div class="d-flex gap-2 justify-content-end">
+                        <div class="d-flex gap-2 justify-content-end modal-footer-stack">
                             <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
                             <button type="submit" class="btn btn-tcea-danger rounded-pill px-4">Confirm Rejection</button>
                         </div>
