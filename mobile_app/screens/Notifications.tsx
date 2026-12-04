@@ -68,6 +68,8 @@ export type NotificationType =
   | 'paper'
   | 'book'
   | 'security'
+  | 'general'
+  | 'broadcast'
   | 'notice';
 
 interface TypeConfig {
@@ -87,6 +89,8 @@ const TYPES: Record<NotificationType, TypeConfig> = {
   paper: { icon: 'document-text-outline', bg: '#E6EAF8', fg: '#0B2C4D' },
   book: { icon: 'book-outline', bg: '#E6EAF8', fg: '#0B2C4D' },
   security: { icon: 'lock-closed-outline', bg: '#FDE7E4', fg: '#C81E27' },
+  general: { icon: 'megaphone-outline', bg: '#FFF1DB', fg: '#D97706' },
+  broadcast: { icon: 'megaphone-outline', bg: '#FFF1DB', fg: '#D97706' },
   notice: { icon: 'megaphone-outline', bg: '#FFF1DB', fg: '#D97706' },
 };
 
@@ -582,7 +586,19 @@ export default function NotificationsScreen({ navigation: propNav }: any) {
 
                           {/* Rounded-Square Icon Tile */}
                           <View style={[s.iconTile, { backgroundColor: isDark ? colors.paleBlue : typeConfig.bg }]}>
-                            <Ionicons name={iconName} size={20} color={isDark ? (typeConfig.fg === C.navy ? '#93C5FD' : typeConfig.fg) : typeConfig.fg} />
+                            <Ionicons
+                              name={iconName}
+                              size={20}
+                              color={
+                                isDark
+                                  ? typeConfig.fg === C.navy
+                                    ? '#93C5FD'
+                                    : typeConfig.fg === '#D97706'
+                                    ? '#FBBF24'
+                                    : typeConfig.fg
+                                  : typeConfig.fg
+                              }
+                            />
                           </View>
 
                           {/* Content Column */}

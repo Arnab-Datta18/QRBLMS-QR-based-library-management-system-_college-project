@@ -33,6 +33,8 @@ export interface NotificationItemData {
     | 'paper'
     | 'book'
     | 'security'
+    | 'general'
+    | 'broadcast'
     | 'notice'
     | string;
   title: string;
@@ -74,7 +76,11 @@ export default function NotificationCategoryCard({
     type === 'renewed' ||
     type === 'reserve';
   const isTheme4 = type === 'paper' || type === 'book' || type === 'academic';
-  const isTheme5 = type === 'notice' || type === 'broadcast' || (!isTheme1 && !isTheme2 && !isTheme3 && !isTheme4);
+  const isTheme5 =
+    type === 'general' ||
+    type === 'notice' ||
+    type === 'broadcast' ||
+    (!isTheme1 && !isTheme2 && !isTheme3 && !isTheme4);
 
   // Logo ring border color per theme
   const logoBorderColor = isTheme1 || isTheme4

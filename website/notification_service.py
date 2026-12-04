@@ -1,10 +1,11 @@
 import datetime
 from datetime import timedelta
 import json
+import uuid
 import urllib.request
 import urllib.error
 from sqlalchemy import func
-from models import db, Student, Book, IssueRecord, Notification, DeviceToken
+from models import db, Student, Book, IssueRecord, Notification, DeviceToken, log_audit
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
@@ -670,6 +671,103 @@ def notify_broadcast(title, body, important=False):
             channel_id=expo_channel
         )
     return count
+
+
+def broadcast_general_notification(title, message, sent_by=None):
+    """
+    Creates an in-app `general` Notification for every registered student,
+    dispatches high-priority Expo push alerts (ttl=28 days) to all active
+    unique DeviceToken records, and records a single AuditLog entry.
+    """
+    clean_title = str(title or "").strip()[:100]
+    clean_message = str(message or "").strip()[:500]
+    if not clean_title or not clean_message:
+        raise ValueError("Both title and message are required.")
+
+    sender = str(sent_by or "librarian").strip() or "librarian"
+    broadcast_id = uuid.uuid4().hex[:12]
+    created_at_utc = datetime.datetime.utcnow()
+
+    meta_payload = {
+        "chipText": "General Information",
+        "route": "Notifications",
+        "screen": "Notifications",
+        "sentBy": sender,
+        "broadcastId": broadcast_id,
+    }
+    meta_json = json.dumps(meta_payload)
+
+    students = Student.query.all()
+    students_count = len(students)
+    if students_count > 0:
+        notif_rows = [
+            Notification(
+                student_id=stu.id,
+                type="general",
+                title=clean_title,
+                body=clean_message,
+                channel_id="updates",
+                meta_json=meta_json,
+                is_read=False,
+                created_at=created_at_utc,
+                dedup_key=None,
+            )
+            for stu in students
+        ]
+        try:
+            db.session.add_all(notif_rows)
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            raise RuntimeError(f"Failed to save general notifications: {e}") from e
+
+    active_devices = DeviceToken.query.filter(DeviceToken.is_active == True).all()
+    unique_tokens = list(dict.fromkeys(
+        str(d.token).strip() for d in active_devices if _is_valid_expo_token(d.token)
+    ))
+
+    push_result = (
+        send_expo_push(
+            tokens=unique_tokens,
+            title=clean_title,
+            body=clean_message,
+            data={
+                "screen": "Notifications",
+                "route": "Notifications",
+                "type": "general",
+                "broadcastId": broadcast_id,
+            },
+            channel_id="tcea-library-alerts",
+        )
+        if unique_tokens
+        else {
+            "status": "no_tokens",
+            "delivered": 0,
+            "tokens_count": 0,
+            "tickets": [],
+            "errors": [],
+            "stale_tokens": [],
+        }
+    )
+
+    active_devices_count = len(unique_tokens)
+    delivered_count = int(push_result.get("delivered", 0) or 0)
+    log_audit(
+        sender,
+        "General Notification",
+        f"Broadcast '{clean_title}' to {students_count} student(s) across {active_devices_count} active device(s) (delivered tickets: {delivered_count}).",
+    )
+
+    return {
+        "success": True,
+        "title": clean_title,
+        "message": clean_message,
+        "students_notified": students_count,
+        "active_devices": active_devices_count,
+        "delivered": delivered_count,
+        "push_result": push_result,
+        "broadcast_id": broadcast_id,
+    }
 
 def notify_renewal_approved(student_id, book, requested_days, new_due_date):
     """Notifies student when librarian approves loan renewal"""

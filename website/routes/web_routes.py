@@ -7,12 +7,12 @@ from io import StringIO
 from flask import Blueprint, render_template, request, redirect, session, url_for, jsonify, Response, flash, make_response, current_app
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash
-from models import Book, Student, Paper, IssueRecord, RenewalRequest, db, log_audit
+from models import Book, Student, Paper, IssueRecord, RenewalRequest, Notification, IST_TZ, db, log_audit
 from services.scanner import camera_manager, gen_frames
 from sqlalchemy import func
 from notification_service import (
     notify_issue_book, notify_return_book, notify_new_paper, notify_new_book,
-    notify_renewal_approved, notify_renewal_rejected
+    notify_renewal_approved, notify_renewal_rejected, broadcast_general_notification
 )
 
 web_bp = Blueprint('web', __name__)
@@ -114,6 +114,38 @@ def lib_dash():
             'resolved_at': r.resolved_at.strftime('%Y-%m-%d %H:%M') if r.resolved_at else ''
         })
 
+    recent_general_rows = (
+        db.session.query(
+            Notification.title,
+            Notification.body,
+            func.max(Notification.created_at).label('sent_at'),
+            func.count(Notification.id).label('recipient_count'),
+        )
+        .filter(Notification.type == 'general')
+        .group_by(Notification.meta_json, Notification.title, Notification.body)
+        .order_by(func.max(Notification.created_at).desc())
+        .limit(5)
+        .all()
+    )
+    recent_general_notifications = []
+    for row in recent_general_rows:
+        sent_at_str = ''
+        if row.sent_at:
+            dt_utc = (
+                row.sent_at.replace(tzinfo=datetime.timezone.utc)
+                if row.sent_at.tzinfo is None
+                else row.sent_at.astimezone(datetime.timezone.utc)
+            )
+            sent_at_str = dt_utc.astimezone(IST_TZ).strftime('%d %b %Y, %I:%M %p IST')
+        body_text = (row.body or '').strip()
+        snippet = f"{body_text[:110].rstrip()}..." if len(body_text) > 110 else body_text
+        recent_general_notifications.append({
+            'title': row.title,
+            'message_snippet': snippet,
+            'sent_at_ist': sent_at_str,
+            'recipient_count': row.recipient_count or 0,
+        })
+
     return render_template('lib_dash.html',
                            total_physical=total_physical,
                            total_unique=total_unique,
@@ -126,7 +158,42 @@ def lib_dash():
                            diploma_books=diploma_books,
                            mtech_books=mtech_books,
                            renewals=renewals_data,
-                           pending_renewals_count=pending_renewals_count)
+                           pending_renewals_count=pending_renewals_count,
+                           recent_general_notifications=recent_general_notifications)
+
+
+@web_bp.route('/librarian/general-notification', methods=['POST'])
+def send_general_notification():
+    if session.get('role') != 'librarian':
+        flash("Unauthorized access.")
+        return redirect(url_for('auth.login'))
+
+    title = (request.form.get('title') or '').strip()
+    message = (request.form.get('message') or '').strip()
+
+    if not title or not message:
+        flash("Error: Both announcement title and message are required.")
+        return redirect(url_for('web.lib_dash') + '#generalInfoSection')
+    if len(title) > 100:
+        flash("Error: Announcement title must be 100 characters or fewer.")
+        return redirect(url_for('web.lib_dash') + '#generalInfoSection')
+    if len(message) > 500:
+        flash("Error: Announcement message must be 500 characters or fewer.")
+        return redirect(url_for('web.lib_dash') + '#generalInfoSection')
+
+    try:
+        librarian_uid = session.get('uid', 'librarian')
+        res = broadcast_general_notification(title, message, sent_by=librarian_uid)
+        flash(
+            f"General notification sent to {res['students_notified']} students ({res['active_devices']} active devices)."
+        )
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error sending general notification: {e}")
+    finally:
+        db.session.remove()
+
+    return redirect(url_for('web.lib_dash'))
 
 @web_bp.route('/stu_dash')
 def stu_dash():
