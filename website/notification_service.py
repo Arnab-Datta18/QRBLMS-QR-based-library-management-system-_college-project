@@ -30,7 +30,7 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
     """
     try:
         resolved_tokens = []
-        if tokens:
+        if tokens is not None:
             resolved_tokens = [str(t).strip() for t in tokens if _is_valid_expo_token(t)]
         elif student_ids:
             s_ids_lower = [str(sid).strip().lower() for sid in student_ids if sid and str(sid).strip()]
@@ -187,7 +187,7 @@ def send_expo_push(student_id=None, title="", body="", data=None, channel_id="tc
             "tickets": tickets,
             "errors": errors,
             "stale_tokens": stale_tokens,
-            "deactivated_count": len(stale_tokens)
+            "deactivated_count": deactivated_count
         }
 
     except Exception as e:
@@ -318,6 +318,9 @@ def build_loan_reminder_specs(canonical_sid, last_issue, book_id, b_title, today
 
     return specs
 
+_UNSET = object()
+
+
 def dispatch_loan_reminder_notification(
     student_id,
     notif_type,
@@ -329,12 +332,18 @@ def dispatch_loan_reminder_notification(
     push_data,
     push_channel_id="tcea-library-urgent",
     send_push=True,
+    existing_notif=_UNSET,
+    preloaded_tokens=None,
 ):
     """
     Ensures an in-app loan reminder exists and sends an Expo push notification
     whenever send_push=True and pushSent is not yet marked True.
     """
-    notif = find_notification_by_dedup(student_id, dedup_key)
+    if existing_notif is _UNSET:
+        notif = find_notification_by_dedup(student_id, dedup_key)
+    else:
+        notif = existing_notif
+
     if notif is None:
         notif = create_notification(
             student_id=student_id,
@@ -344,6 +353,7 @@ def dispatch_loan_reminder_notification(
             channel_id=in_app_channel,
             meta=meta,
             dedup_key=dedup_key,
+            skip_dedup_check=True,
         )
 
     if not send_push or _is_push_already_sent(notif):
@@ -354,13 +364,18 @@ def dispatch_loan_reminder_notification(
             "push_result": None,
         }
 
-    push_res = send_expo_push(
-        student_id=student_id,
-        title=title,
-        body=body,
-        data=push_data,
-        channel_id=push_channel_id,
-    )
+    push_kwargs = {
+        "title": title,
+        "body": body,
+        "data": push_data,
+        "channel_id": push_channel_id,
+    }
+    if preloaded_tokens is not None:
+        push_kwargs["tokens"] = preloaded_tokens
+    else:
+        push_kwargs["student_id"] = student_id
+
+    push_res = send_expo_push(**push_kwargs)
     delivered = int(push_res.get("delivered", 0) or 0)
     print(
         f"[Reminder Push] student={student_id} dedup={dedup_key} "
@@ -377,11 +392,11 @@ def dispatch_loan_reminder_notification(
         "push_result": push_res,
     }
 
-def create_notification(student_id, notif_type, title, body, channel_id='updates', meta=None, dedup_key=None, created_at=None, is_read=False):
+def create_notification(student_id, notif_type, title, body, channel_id='updates', meta=None, dedup_key=None, created_at=None, is_read=False, skip_dedup_check=False):
     """
     Creates a Notification for a student with deduplication support.
     """
-    if dedup_key:
+    if dedup_key and not skip_dedup_check:
         existing = find_notification_by_dedup(student_id, dedup_key)
         if existing:
             return existing
@@ -407,14 +422,45 @@ def create_notification(student_id, notif_type, title, body, channel_id='updates
         return None
     return notif
 
-def sync_student_loan_notifications(student_id, send_push=True):
+
+def _bulk_create_notifications(student_ids, notif_type, title, body, meta=None, channel_id='updates'):
+    """Inserts notifications for many students in a single DB transaction."""
+    if not student_ids:
+        return 0
+    meta_json = json.dumps(meta) if meta else None
+    now_utc = datetime.datetime.utcnow()
+    rows = [
+        Notification(
+            student_id=sid,
+            type=notif_type,
+            title=title,
+            body=body,
+            channel_id=channel_id,
+            meta_json=meta_json,
+            is_read=False,
+            created_at=now_utc,
+            dedup_key=None,
+        )
+        for sid in student_ids
+    ]
+    try:
+        db.session.add_all(rows)
+        db.session.commit()
+        return len(rows)
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error creating bulk notifications: {e}")
+        return 0
+
+def sync_student_loan_notifications(student_id, send_push=True, run_cleanup=True):
     """
     Rule 1: Keeps loan reminders synced for student_id (2-day advance due reminders and
     daily overdue alerts) and dispatches Expo push notifications for any unsent reminder
     (when pushSent != True) so reminders created in-app or prior to login/device registration
     still deliver reliably once an active DeviceToken exists.
     """
-    cleanup_old_notifications()
+    if run_cleanup:
+        cleanup_old_notifications()
 
     raw_sid = str(student_id).strip() if student_id else ""
     student = Student.query.filter(
@@ -423,65 +469,98 @@ def sync_student_loan_notifications(student_id, send_push=True):
     if not student:
         return {"student_id": raw_sid, "reminders_checked": 0, "push_triggered": 0, "push_delivered": 0}
     canonical_sid = student.id
+    norm_sid = canonical_sid.strip().lower()
 
-    issue_counts = db.session.query(
-        IssueRecord.book_id, func.count(IssueRecord.id).label('count')
-    ).filter(
-        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-        IssueRecord.action == 'Issue'
-    ).group_by(IssueRecord.book_id).subquery()
+    # Fetch all Issue/Return rows for this student in one query ordered newest-first
+    student_records = IssueRecord.query.filter(
+        func.lower(func.trim(IssueRecord.student_id)) == norm_sid,
+        IssueRecord.action.in_(['Issue', 'Return'])
+    ).order_by(IssueRecord.timestamp.desc()).all()
 
-    return_counts = db.session.query(
-        IssueRecord.book_id, func.count(IssueRecord.id).label('count')
-    ).filter(
-        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-        IssueRecord.action == 'Return'
-    ).group_by(IssueRecord.book_id).subquery()
+    balance_by_book = {}
+    latest_issue_by_book = {}
+    for rec in student_records:
+        if rec.action == 'Issue':
+            balance_by_book[rec.book_id] = balance_by_book.get(rec.book_id, 0) + 1
+            if rec.book_id not in latest_issue_by_book:
+                latest_issue_by_book[rec.book_id] = rec
+        elif rec.action == 'Return':
+            balance_by_book[rec.book_id] = balance_by_book.get(rec.book_id, 0) - 1
 
-    active_books_query = db.session.query(
-        Book,
-        func.coalesce(issue_counts.c.count, 0).label('issues'),
-        func.coalesce(return_counts.c.count, 0).label('returns')
-    ).outerjoin(issue_counts, Book.id == issue_counts.c.book_id) \
-     .outerjoin(return_counts, Book.id == return_counts.c.book_id) \
-     .filter(func.coalesce(issue_counts.c.count, 0) > func.coalesce(return_counts.c.count, 0)).all()
+    active_book_ids = [bid for bid, bal in balance_by_book.items() if bal > 0 and bid in latest_issue_by_book]
+    if not active_book_ids:
+        return {
+            "student_id": canonical_sid,
+            "reminders_checked": 0,
+            "push_triggered": 0,
+            "push_delivered": 0,
+        }
 
+    books_by_id = {b.id: b for b in Book.query.filter(Book.id.in_(active_book_ids)).all()}
     now = get_ist_now()
     today = now.date()
     today_str = today.strftime('%Y-%m-%d')
+
+    all_specs = []
+    for bid in active_book_ids:
+        b = books_by_id.get(bid)
+        if not b:
+            continue
+        last_issue = latest_issue_by_book[bid]
+        b_title = _format_book_title(b.title)
+        all_specs.extend(build_loan_reminder_specs(canonical_sid, last_issue, bid, b_title, today, today_str))
+
+    dedup_keys_lower = [s["dedup_key"].strip().lower() for s in all_specs if s.get("dedup_key")]
+    existing_by_dedup = {}
+    if dedup_keys_lower:
+        existing_rows = Notification.query.filter(
+            func.lower(func.trim(Notification.student_id)) == norm_sid,
+            Notification.dedup_key.isnot(None),
+            func.lower(func.trim(Notification.dedup_key)).in_(dedup_keys_lower),
+        ).all()
+        existing_by_dedup = {
+            str(row.dedup_key).strip().lower(): row
+            for row in existing_rows
+            if row.dedup_key
+        }
+
+    needs_push = send_push and any(
+        (existing_by_dedup.get(s["dedup_key"].strip().lower()) is None)
+        or (not _is_push_already_sent(existing_by_dedup.get(s["dedup_key"].strip().lower())))
+        for s in all_specs
+    )
+    preloaded_tokens = None
+    if needs_push:
+        active_devices = DeviceToken.query.filter(
+            func.lower(func.trim(DeviceToken.student_id)) == norm_sid,
+            DeviceToken.is_active == True,
+        ).all()
+        preloaded_tokens = [str(d.token).strip() for d in active_devices if _is_valid_expo_token(d.token)]
 
     reminders_checked = 0
     push_triggered = 0
     push_delivered = 0
 
-    for b, issues, returns in active_books_query:
-        last_issue = IssueRecord.query.filter(
-            func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-            IssueRecord.book_id == b.id,
-            IssueRecord.action == 'Issue'
-        ).order_by(IssueRecord.timestamp.desc()).first()
-        if not last_issue:
-            continue
-
-        b_title = _format_book_title(b.title)
-        specs = build_loan_reminder_specs(canonical_sid, last_issue, b.id, b_title, today, today_str)
-        for spec in specs:
-            reminders_checked += 1
-            res = dispatch_loan_reminder_notification(
-                student_id=canonical_sid,
-                notif_type=spec["notif_type"],
-                title=spec["title"],
-                body=spec["body"],
-                in_app_channel=spec["in_app_channel"],
-                meta=spec["meta"],
-                dedup_key=spec["dedup_key"],
-                push_data=spec["push_data"],
-                push_channel_id=spec["push_channel_id"],
-                send_push=send_push,
-            )
-            if res["triggered"]:
-                push_triggered += 1
-                push_delivered += res["delivered"]
+    for spec in all_specs:
+        reminders_checked += 1
+        dkey_norm = spec["dedup_key"].strip().lower()
+        res = dispatch_loan_reminder_notification(
+            student_id=canonical_sid,
+            notif_type=spec["notif_type"],
+            title=spec["title"],
+            body=spec["body"],
+            in_app_channel=spec["in_app_channel"],
+            meta=spec["meta"],
+            dedup_key=spec["dedup_key"],
+            push_data=spec["push_data"],
+            push_channel_id=spec["push_channel_id"],
+            send_push=send_push,
+            existing_notif=existing_by_dedup.get(dkey_norm),
+            preloaded_tokens=preloaded_tokens,
+        )
+        if res["triggered"]:
+            push_triggered += 1
+            push_delivered += res["delivered"]
 
     return {
         "student_id": canonical_sid,
@@ -508,7 +587,7 @@ def sync_student_loan_notifications_if_past_cutoff(student_id, cutoff_hour=9, se
             "push_triggered": 0,
             "push_delivered": 0,
         }
-    res = sync_student_loan_notifications(student_id, send_push=send_push)
+    res = sync_student_loan_notifications(student_id, send_push=send_push, run_cleanup=False)
     res["skipped"] = False
     res["ist_time"] = now_ist.strftime("%H:%M:%S")
     return res
@@ -594,22 +673,18 @@ def notify_new_paper(paper):
     if not target_students and dept:
         target_students = Student.query.filter_by(dept=dept).all()
 
-    count = 0
     chip_text = f"{dept or 'CST'} · Sem {sem or '5'}"
-    target_ids = []
+    target_ids = [stu.id for stu in target_students]
     title = "📄 New PYQ Available"
     body = f"{dept or 'CST'} Sem {sem or ''} papers added — Digital Archives."
-    for stu in target_students:
-        create_notification(
-            student_id=stu.id,
-            notif_type='paper',
-            title=title,
-            body=body,
-            channel_id='updates',
-            meta={"department": dept, "semester": str(sem), "chipText": chip_text, "route": "Academics"}
-        )
-        target_ids.append(stu.id)
-        count += 1
+    count = _bulk_create_notifications(
+        student_ids=target_ids,
+        notif_type='paper',
+        title=title,
+        body=body,
+        channel_id='updates',
+        meta={"department": dept, "semester": str(sem), "chipText": chip_text, "route": "Academics"},
+    )
 
     if target_ids:
         send_expo_push(
@@ -625,23 +700,19 @@ def notify_new_book(book):
     """Rule 3b: Targeted Book Arrival Alert on Book addition"""
     dept = book.dept
     target_students = Student.query.filter_by(dept=dept).all() if dept else Student.query.all()
-    count = 0
     chip_text = f"{dept or 'CST'} Catalog"
     b_title = _format_book_title(book.title if book else "Book")
     title = "✨ New Library Arrival"
     body = f"New arrival in {dept or 'Library'} — '{b_title}' added to catalog."
-    target_ids = []
-    for stu in target_students:
-        create_notification(
-            student_id=stu.id,
-            notif_type='book',
-            title=title,
-            body=body,
-            channel_id='updates',
-            meta={"chipText": chip_text, "route": "Borrowed"}
-        )
-        target_ids.append(stu.id)
-        count += 1
+    target_ids = [stu.id for stu in target_students]
+    count = _bulk_create_notifications(
+        student_ids=target_ids,
+        notif_type='book',
+        title=title,
+        body=body,
+        channel_id='updates',
+        meta={"chipText": chip_text, "route": "Borrowed"},
+    )
 
     if target_ids:
         send_expo_push(
@@ -665,35 +736,6 @@ def notify_password_changed(student_id):
         channel_id='urgent',
         meta={"chipText": "Security", "route": "Profile"}
     )
-
-def notify_broadcast(title, body, important=False):
-    """Rule 5: Global Librarian Broadcast"""
-    students = Student.query.all()
-    count = 0
-    channel = 'urgent' if important else 'updates'
-    expo_channel = 'tcea-library-urgent' if important else 'tcea-library-alerts'
-    all_ids = []
-    for stu in students:
-        create_notification(
-            student_id=stu.id,
-            notif_type='notice',
-            title=title,
-            body=body,
-            channel_id=channel,
-            meta={"chipText": "Sent to all students"}
-        )
-        all_ids.append(stu.id)
-        count += 1
-
-    if all_ids:
-        send_expo_push(
-            student_ids=all_ids,
-            title=title,
-            body=body,
-            data={"screen": "Notifications", "route": "Notifications"},
-            channel_id=expo_channel
-        )
-    return count
 
 
 def broadcast_general_notification(title, message, sent_by=None):
@@ -973,14 +1015,23 @@ def ensure_initial_notifications(student_id):
         },
     ]
 
-    for item in initial_items:
-        create_notification(
+    rows = [
+        Notification(
             student_id=student_id,
-            notif_type=item["type"],
+            type=item["type"],
             title=item["title"],
             body=item["body"],
             channel_id=item["channel_id"],
-            meta=item["meta"],
+            meta_json=json.dumps(item["meta"]) if item.get("meta") else None,
+            is_read=item["is_read"],
             created_at=item["created_at"],
-            is_read=item["is_read"]
+            dedup_key=None,
         )
+        for item in initial_items
+    ]
+    try:
+        db.session.add_all(rows)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error seeding initial notifications: {e}")

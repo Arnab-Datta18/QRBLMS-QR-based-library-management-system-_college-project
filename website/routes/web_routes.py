@@ -1,16 +1,14 @@
 import os
-import re
 import csv
 import qrcode
 import datetime
 from io import StringIO
-from flask import Blueprint, render_template, request, redirect, session, url_for, jsonify, Response, flash, make_response, current_app
+from flask import Blueprint, render_template, request, redirect, session, url_for, jsonify, flash, make_response, current_app
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash
 from models import Book, Student, Paper, IssueRecord, RenewalRequest, Notification, IST_TZ, db, log_audit
-from services.scanner import camera_manager, gen_frames
-from sqlalchemy import func
-from extensions import limiter, escape_like_pattern
+from sqlalchemy import func, case
+from extensions import limiter, escape_like_pattern, normalize_phone, PHONE_REGEX
 from notification_service import (
     notify_issue_book, notify_return_book, notify_new_paper, notify_new_book,
     notify_renewal_approved, notify_renewal_rejected, broadcast_general_notification
@@ -18,35 +16,44 @@ from notification_service import (
 
 web_bp = Blueprint('web', __name__)
 
-@web_bp.route('/video_feed')
-def video_feed():
-    # Disabled for cloud deployment (no physical webcam on cloud server)
-    # return Response(gen_frames(), mimetype='multipart/x-mixed-replace; boundary=frame')
-    return 'Camera disabled on cloud server'
 
-@web_bp.route('/toggle_camera/<action>')
-def toggle_camera(action):
-    if action == 'start':
-        camera_manager.start()
-    else:
-        camera_manager.stop()
-    return jsonify({"status": "success", "active": camera_manager.active})
+def _save_qr(prefix, entity_id, payload):
+    file_name = f"{prefix}_{entity_id}.png"
+    qr_dir = current_app.config['QR_FOLDER']
+    os.makedirs(qr_dir, exist_ok=True)
+    qrcode.make(payload).save(os.path.join(qr_dir, file_name))
+    return file_name
 
-@web_bp.route('/check_scan')
-def check_scan():
-    last_code = camera_manager.get_last_scanned()
-    if last_code:
-        raw_data = str(last_code).strip()
-        if "STUDENT:" in raw_data:
-            res_type, res_id = "student", raw_data.replace("STUDENT:", "")
-        elif "BOOK:" in raw_data:
-            res_type, res_id = "book", raw_data.replace("BOOK:", "")
-        else:
-            res_type, res_id = "book", raw_data
 
-        camera_manager.reset_last_scanned()
-        return jsonify({"status": "found", "type": res_type, "id": res_id})
-    return jsonify({"status": "searching"})
+def _delete_qr(prefix, entity_id):
+    qr_path = os.path.join(current_app.config['QR_FOLDER'], f"{prefix}_{entity_id}.png")
+    if os.path.exists(qr_path):
+        os.remove(qr_path)
+
+
+def _get_pending_renewal_or_error(request_id):
+    if session.get('role') != 'librarian':
+        if request.is_json:
+            return None, (jsonify({'status': 'error', 'message': 'Unauthorized'}), 401)
+        flash("Unauthorized access.")
+        return None, redirect(url_for('auth.login'))
+
+    req = RenewalRequest.query.get(request_id)
+    if not req:
+        if request.is_json:
+            return None, (jsonify({'status': 'error', 'message': 'Renewal request not found'}), 404)
+        flash("Renewal request not found.")
+        return None, redirect(url_for('web.lib_dash'))
+
+    if req.status != 'pending':
+        msg = f"Request #{request_id} is already {req.status}."
+        if request.is_json:
+            return None, (jsonify({'status': 'error', 'message': msg}), 400)
+        flash(msg)
+        return None, redirect(url_for('web.lib_dash'))
+
+    return req, None
+
 
 @web_bp.route('/scanning')
 def scanning(): 
@@ -57,32 +64,27 @@ def lib_dash():
     if session.get('role') != 'librarian':
         return redirect(url_for('auth.login'))
 
-    total_physical = db.session.query(db.func.sum(Book.available)).scalar() or 0
-    total_unique = Book.query.count()
+    book_metrics = db.session.query(
+        func.coalesce(func.sum(Book.available), 0),
+        func.count(Book.id),
+        func.coalesce(func.sum(case((Book.course == 'B.Tech', 1), else_=0)), 0),
+        func.coalesce(func.sum(case((Book.course == 'Diploma', 1), else_=0)), 0),
+        func.coalesce(func.sum(case((Book.course == 'M.Tech', 1), else_=0)), 0),
+    ).one()
+    total_physical, total_unique, btech_books, diploma_books, mtech_books = [int(v or 0) for v in book_metrics]
+
     total_students = Student.query.count()
     total_papers = Paper.query.count()
 
     now = datetime.datetime.now()
     start_of_month = datetime.datetime(now.year, now.month, 1)
 
-    issues_this_month = IssueRecord.query.filter(
-        IssueRecord.action == 'Issue',
-        IssueRecord.timestamp >= start_of_month
-    ).count()
-
-    returns_this_month = IssueRecord.query.filter(
-        IssueRecord.action == 'Return',
-        IssueRecord.timestamp >= start_of_month
-    ).count()
-
-    fines_collected = db.session.query(db.func.sum(IssueRecord.fine_paid)).filter(
-        IssueRecord.action == 'Return',
-        IssueRecord.timestamp >= start_of_month
-    ).scalar() or 0
-
-    btech_books = Book.query.filter_by(course='B.Tech').count()
-    diploma_books = Book.query.filter_by(course='Diploma').count()
-    mtech_books = Book.query.filter_by(course='M.Tech').count()
+    month_metrics = db.session.query(
+        func.coalesce(func.sum(case((IssueRecord.action == 'Issue', 1), else_=0)), 0),
+        func.coalesce(func.sum(case((IssueRecord.action == 'Return', 1), else_=0)), 0),
+        func.coalesce(func.sum(case((IssueRecord.action == 'Return', func.coalesce(IssueRecord.fine_paid, 0)), else_=0)), 0),
+    ).filter(IssueRecord.timestamp >= start_of_month).one()
+    issues_this_month, returns_this_month, fines_collected = [int(v or 0) for v in month_metrics]
 
     # Query loan renewal requests
     renewal_requests = RenewalRequest.query.order_by(RenewalRequest.created_at.desc()).all()
@@ -223,41 +225,50 @@ def stu_dash():
         history.append({'title': title, 'action': h.action, 'time': h.timestamp})
 
     borrowed_books = []
-    
-    # N+1 Query Optimization for active issues
-    issue_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter_by(student_id=sid, action='Issue').group_by(IssueRecord.book_id).subquery()
-    return_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter_by(student_id=sid, action='Return').group_by(IssueRecord.book_id).subquery()
-    
-    active_books_query = db.session.query(
-        Book, 
-        func.coalesce(issue_counts.c.count, 0).label('issues'), 
-        func.coalesce(return_counts.c.count, 0).label('returns')
-    ).outerjoin(issue_counts, Book.id == issue_counts.c.book_id) \
-     .outerjoin(return_counts, Book.id == return_counts.c.book_id) \
-     .filter(func.coalesce(issue_counts.c.count, 0) > func.coalesce(return_counts.c.count, 0)).all()
 
-    for b, issues, returns in active_books_query:
-        last_issue = IssueRecord.query.filter_by(student_id=sid, book_id=b.id, action='Issue').order_by(IssueRecord.timestamp.desc()).first()
-        if last_issue:
-            issue_date = last_issue.timestamp
-            due_date = issue_date + datetime.timedelta(days=14)
-            today = datetime.datetime.now()
+    # Single query across Issue & Return rows avoids per-book latest issue lookups
+    student_txs = IssueRecord.query.filter(
+        IssueRecord.student_id == sid,
+        IssueRecord.action.in_(['Issue', 'Return'])
+    ).order_by(IssueRecord.timestamp.desc()).all()
 
-            is_overdue = False
-            fine = 0
-            if today > due_date:
-                is_overdue = True
-                days_late = (today - due_date).days
-                fine = days_late * 5
+    balance_by_book = {}
+    latest_issue_by_book = {}
+    for rec in student_txs:
+        if rec.action == 'Issue':
+            balance_by_book[rec.book_id] = balance_by_book.get(rec.book_id, 0) + 1
+            if rec.book_id not in latest_issue_by_book:
+                latest_issue_by_book[rec.book_id] = rec
+        elif rec.action == 'Return':
+            balance_by_book[rec.book_id] = balance_by_book.get(rec.book_id, 0) - 1
 
-            borrowed_books.append({
-                'title': b.title,
-                'id': b.id,
-                'issue_date': issue_date.strftime('%Y-%m-%d'),
-                'due_date': due_date.strftime('%Y-%m-%d'),
-                'is_overdue': is_overdue,
-                'fine': fine
-            })
+    active_book_ids = [bid for bid, bal in balance_by_book.items() if bal > 0 and bid in latest_issue_by_book]
+    active_books_map = {b.id: b for b in Book.query.filter(Book.id.in_(active_book_ids)).all()} if active_book_ids else {}
+    today = datetime.datetime.now()
+
+    for bid in active_book_ids:
+        b = active_books_map.get(bid)
+        last_issue = latest_issue_by_book.get(bid)
+        if not b or not last_issue:
+            continue
+        issue_date = last_issue.timestamp
+        due_date = getattr(last_issue, 'due_date', None) or (issue_date + datetime.timedelta(days=14))
+
+        is_overdue = False
+        fine = 0
+        if today > due_date:
+            is_overdue = True
+            days_late = (today - due_date).days
+            fine = days_late * 5
+
+        borrowed_books.append({
+            'title': b.title,
+            'id': b.id,
+            'issue_date': issue_date.strftime('%Y-%m-%d'),
+            'due_date': due_date.strftime('%Y-%m-%d'),
+            'is_overdue': is_overdue,
+            'fine': fine
+        })
 
     available_books = Book.query.filter_by(dept=student.dept, semester=student.semester).all()
     return render_template('stu_dash.html', student=student, books=available_books, history=history, borrowed_books=borrowed_books)
@@ -300,7 +311,7 @@ def add_book():
                 print(f"Error notifying new book: {notif_err}")
             log_audit(session.get('uid'), "Add Book", f"Registered new book '{bid}' with {qty} copies.")
 
-            qrcode.make(f"BOOK:{bid}").save(os.path.join(current_app.config['QR_FOLDER'], file_name))
+            _save_qr("book", bid, f"BOOK:{bid}")
             flash(f"Success! New book '{bid}' registered and QR code generated.")
         except Exception as e:
             db.session.rollback()
@@ -354,6 +365,7 @@ def bulk_upload_books():
 
         success_count = 0
         error_messages = []
+        parsed_rows = []
         row_number = 1
 
         for row in csv_reader:
@@ -381,17 +393,24 @@ def bulk_upload_books():
                 error_messages.append(f"Row {row_number}: Semester {sem} invalid for {course}.")
                 continue
 
-            existing_book = Book.query.get(bid)
+            parsed_rows.append((bid, title, author, course, dept, sem, qty))
+
+        candidate_bids = list({row[0] for row in parsed_rows})
+        existing_books_map = {
+            b.id: b for b in Book.query.filter(Book.id.in_(candidate_bids)).all()
+        } if candidate_bids else {}
+
+        for bid, title, author, course, dept, sem, qty in parsed_rows:
+            existing_book = existing_books_map.get(bid)
             if existing_book:
                 existing_book.available += qty
             else:
                 new_book = Book(id=bid, title=title, author=author, course=course,
                                 dept=dept, semester=str(sem), available=qty)
                 db.session.add(new_book)
+                existing_books_map[bid] = new_book
 
-            file_name = f"book_{bid}.png"
-            qr_path = os.path.join(current_app.config['QR_FOLDER'], file_name)
-            qrcode.make(f"BOOK:{bid}").save(qr_path)
+            _save_qr("book", bid, f"BOOK:{bid}")
             success_count += 1
 
         db.session.commit()
@@ -423,23 +442,111 @@ def add_student():
     hashed_password = generate_password_hash(sid)
     new_stu = Student(id=sid, name=request.form['name'], course=request.form.get('course'), email=request.form.get('email'), dept=request.form['dept'],
                       semester=request.form['sem'], password=hashed_password)
+    file_name = None
     try:
         db.session.add(new_stu)
         db.session.commit()
-        file_name = f"student_{sid}.png"
-        qrcode.make(f"STUDENT:{sid}").save(os.path.join(current_app.config['QR_FOLDER'], file_name))
+        file_name = _save_qr("student", sid, f"STUDENT:{sid}")
     except Exception as e:
         db.session.rollback()
         flash(f"Error registering student: {e}")
+        return redirect(url_for('web.registration'))
     finally:
         db.session.remove()
     return redirect(url_for('web.registration', qr_file=file_name))
+
+def _handle_issue_transaction(book, student, currently_holding, force_issue):
+    if currently_holding:
+        return jsonify({"status": "error", "message": f"{student.name} already holds this book!"})
+
+    if not force_issue:
+        if book.dept != student.dept or book.semester != str(student.semester) or book.course != student.course:
+            return jsonify({
+                "status": "warning",
+                "message": f"Mismatch Detected: Book is {book.course} {book.dept} (Sem {book.semester}), but {student.name} is {student.course} {student.dept} (Sem {student.semester})."
+            })
+
+    if book.available <= 0:
+        return jsonify({"status": "error", "message": "Book is Out of Stock!"})
+
+    book.available -= 1
+    issue_now = datetime.datetime.now()
+    new_rec = IssueRecord(
+        book_id=book.id,
+        student_id=student.id,
+        action='Issue',
+        timestamp=issue_now,
+        due_date=issue_now + datetime.timedelta(days=14),
+        renewal_count=0
+    )
+    db.session.add(new_rec)
+    db.session.commit()
+    try:
+        notify_issue_book(student.id, book)
+    except Exception as notif_err:
+        print(f"Error notifying book issue: {notif_err}")
+    return jsonify({"status": "success", "message": f"Issued to {student.name} Successfully!"})
+
+
+def _handle_return_transaction(book, student, currently_holding, last_issue, fine_status):
+    if not currently_holding:
+        return jsonify({"status": "error", "message": f"{student.name} does not have this book to return!"})
+
+    if last_issue and last_issue.due_date:
+        effective_due = last_issue.due_date
+    elif last_issue:
+        effective_due = last_issue.timestamp + datetime.timedelta(days=14)
+    else:
+        effective_due = datetime.datetime.now()
+
+    today = datetime.datetime.now()
+    fine_amount = 0
+    days_late = 0
+
+    if today > effective_due:
+        days_late = (today - effective_due).days
+        fine_amount = days_late * 5
+
+    if fine_amount > 0 and not fine_status:
+        return jsonify({
+            "status": "payment_required",
+            "fine_amount": fine_amount,
+            "days_late": days_late,
+            "book_title": book.title,
+            "student_name": student.name
+        })
+
+    actual_fine_paid = fine_amount if fine_status == 'pay' else 0
+    book.available += 1
+    new_rec = IssueRecord(book_id=book.id, student_id=student.id, action='Return', fine_paid=actual_fine_paid)
+    db.session.add(new_rec)
+
+    pending_renewals = RenewalRequest.query.filter_by(student_id=student.id, book_id=book.id, status='pending').all()
+    for pr in pending_renewals:
+        pr.status = 'cancelled'
+        pr.librarian_note = 'Auto-cancelled upon book return'
+        pr.resolved_at = datetime.datetime.now()
+
+    db.session.commit()
+    try:
+        notify_return_book(student.id, book, fine_paid=actual_fine_paid)
+    except Exception as notif_err:
+        print(f"Error notifying book return: {notif_err}")
+
+    msg = f"Returned by {student.name} Successfully!"
+    if fine_status == 'pay':
+        msg += f" (₹{actual_fine_paid} Fine Collected)"
+    elif fine_status == 'waive':
+        msg += f" (₹{fine_amount} Fine Waived)"
+
+    return jsonify({"status": "success", "message": msg})
+
 
 @web_bp.route('/process_transaction', methods=['POST'])
 @limiter.limit("30 per minute")
 def process_transaction():
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         bid = data.get('bid')
         sid = data.get('sid')
         action = str(data.get('type')).title()
@@ -447,103 +554,37 @@ def process_transaction():
         fine_status = data.get('fine_status')
 
         book = Book.query.filter_by(id=bid).first()
-        if not book: return jsonify({"status": "error", "message": f"Book '{bid}' not found!"})
+        if not book:
+            return jsonify({"status": "error", "message": f"Book '{bid}' not found!"})
 
         student = Student.query.get(sid)
-        if not student: return jsonify({"status": "error", "message": f"Student '{sid}' not found!"})
+        if not student:
+            return jsonify({"status": "error", "message": f"Student '{sid}' not found!"})
 
-        issues = IssueRecord.query.filter_by(student_id=sid, book_id=bid, action='Issue').count()
-        returns = IssueRecord.query.filter_by(student_id=sid, book_id=bid, action='Return').count()
+        pair_records = IssueRecord.query.filter(
+            IssueRecord.student_id == sid,
+            IssueRecord.book_id == bid,
+            IssueRecord.action.in_(['Issue', 'Return'])
+        ).order_by(IssueRecord.timestamp.desc()).all()
+
+        issues = 0
+        returns = 0
+        last_issue = None
+        for rec in pair_records:
+            if rec.action == 'Issue':
+                issues += 1
+                if last_issue is None:
+                    last_issue = rec
+            elif rec.action == 'Return':
+                returns += 1
+
         currently_holding = (issues > returns)
 
         if action == 'Issue':
-            if currently_holding:
-                return jsonify({"status": "error", "message": f"{student.name} already holds this book!"})
-
-            if not force_issue:
-                if book.dept != student.dept or book.semester != str(student.semester) or book.course != student.course:
-                    return jsonify({
-                        "status": "warning",
-                        "message": f"Mismatch Detected: Book is {book.course} {book.dept} (Sem {book.semester}), but {student.name} is {student.course} {student.dept} (Sem {student.semester})."
-                    })
-
-            if book.available > 0:
-                book.available -= 1
-                issue_now = datetime.datetime.now()
-                new_rec = IssueRecord(
-                    book_id=bid,
-                    student_id=sid,
-                    action='Issue',
-                    timestamp=issue_now,
-                    due_date=issue_now + datetime.timedelta(days=14),
-                    renewal_count=0
-                )
-                db.session.add(new_rec)
-                db.session.commit()
-                try:
-                    notify_issue_book(sid, book)
-                except Exception as notif_err:
-                    print(f"Error notifying book issue: {notif_err}")
-                return jsonify({"status": "success", "message": f"Issued to {student.name} Successfully!"})
-            return jsonify({"status": "error", "message": "Book is Out of Stock!"})
-
-        elif action == 'Return':
-            if not currently_holding:
-                return jsonify({"status": "error", "message": f"{student.name} does not have this book to return!"})
-
-            last_issue = IssueRecord.query.filter_by(student_id=sid, book_id=bid, action='Issue').order_by(IssueRecord.timestamp.desc()).first()
-            if last_issue and last_issue.due_date:
-                effective_due = last_issue.due_date
-            elif last_issue:
-                effective_due = last_issue.timestamp + datetime.timedelta(days=14)
-            else:
-                effective_due = datetime.datetime.now()
-
-            today = datetime.datetime.now()
-            fine_amount = 0
-            days_late = 0
-
-            if today > effective_due:
-                days_late = (today - effective_due).days
-                fine_amount = days_late * 5
-
-            if fine_amount > 0 and not fine_status:
-                return jsonify({
-                    "status": "payment_required",
-                    "fine_amount": fine_amount,
-                    "days_late": days_late,
-                    "book_title": book.title,
-                    "student_name": student.name
-                })
-
-            actual_fine_paid = fine_amount if fine_status == 'pay' else 0
-            book.available += 1
-            new_rec = IssueRecord(book_id=bid, student_id=sid, action='Return', fine_paid=actual_fine_paid)
-            db.session.add(new_rec)
-
-            # Auto-cancel any pending renewal requests for this loan/book
-            pending_renewals = RenewalRequest.query.filter_by(student_id=sid, book_id=bid, status='pending').all()
-            for pr in pending_renewals:
-                pr.status = 'cancelled'
-                pr.librarian_note = 'Auto-cancelled upon book return'
-                pr.resolved_at = datetime.datetime.now()
-
-            db.session.commit()
-            try:
-                notify_return_book(sid, book, fine_paid=actual_fine_paid)
-            except Exception as notif_err:
-                print(f"Error notifying book return: {notif_err}")
-
-            msg = f"Returned by {student.name} Successfully!"
-            if fine_status == 'pay':
-                msg += f" (₹{actual_fine_paid} Fine Collected)"
-            elif fine_status == 'waive':
-                msg += f" (₹{fine_amount} Fine Waived)"
-
-            return jsonify({"status": "success", "message": msg})
-
-        else:
-            return jsonify({"status": "error", "message": f"Unknown action: {action}"})
+            return _handle_issue_transaction(book, student, currently_holding, force_issue)
+        if action == 'Return':
+            return _handle_return_transaction(book, student, currently_holding, last_issue, fine_status)
+        return jsonify({"status": "error", "message": f"Unknown action: {action}"})
 
     except Exception as e:
         print(f"TRANSACTION ERROR: {str(e)}")
@@ -555,25 +596,9 @@ def process_transaction():
 @web_bp.route('/renewals/<int:request_id>/approve', methods=['POST'])
 @limiter.limit("30 per minute")
 def approve_renewal(request_id):
-    if session.get('role') != 'librarian':
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': 'Unauthorized'}), 401
-        flash("Unauthorized access.")
-        return redirect(url_for('auth.login'))
-
-    req = RenewalRequest.query.get(request_id)
-    if not req:
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': 'Renewal request not found'}), 404
-        flash("Renewal request not found.")
-        return redirect(url_for('web.lib_dash'))
-
-    if req.status != 'pending':
-        msg = f"Request #{request_id} is already {req.status}."
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': msg}), 400
-        flash(msg)
-        return redirect(url_for('web.lib_dash'))
+    req, err_response = _get_pending_renewal_or_error(request_id)
+    if err_response is not None:
+        return err_response
 
     loan = IssueRecord.query.get(req.loan_id) if req.loan_id else None
     if not loan:
@@ -593,10 +618,10 @@ def approve_renewal(request_id):
 
         req.status = 'approved'
         req.resolved_at = datetime.datetime.now()
+        db.session.commit()
+
         librarian_uid = session.get('uid', 'librarian')
         log_audit(librarian_uid, "Approve Renewal", f"Approved {req.requested_days} days extension for student {req.student_id}, book {req.book_id}. New due date: {new_due_date.strftime('%Y-%m-%d')}.")
-
-        db.session.commit()
 
         # Send in-app notification to student
         book = Book.query.get(req.book_id)
@@ -623,27 +648,10 @@ def approve_renewal(request_id):
 @web_bp.route('/renewals/<int:request_id>/reject', methods=['POST'])
 @limiter.limit("30 per minute")
 def reject_renewal(request_id):
-    if session.get('role') != 'librarian':
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': 'Unauthorized'}), 401
-        flash("Unauthorized access.")
-        return redirect(url_for('auth.login'))
+    req, err_response = _get_pending_renewal_or_error(request_id)
+    if err_response is not None:
+        return err_response
 
-    req = RenewalRequest.query.get(request_id)
-    if not req:
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': 'Renewal request not found'}), 404
-        flash("Renewal request not found.")
-        return redirect(url_for('web.lib_dash'))
-
-    if req.status != 'pending':
-        msg = f"Request #{request_id} is already {req.status}."
-        if request.is_json:
-            return jsonify({'status': 'error', 'message': msg}), 400
-        flash(msg)
-        return redirect(url_for('web.lib_dash'))
-
-    reason = ""
     if request.is_json:
         data = request.get_json() or {}
         reason = data.get('reason', '').strip()
@@ -657,10 +665,10 @@ def reject_renewal(request_id):
         req.status = 'rejected'
         req.librarian_note = reason
         req.resolved_at = datetime.datetime.now()
+        db.session.commit()
+
         librarian_uid = session.get('uid', 'librarian')
         log_audit(librarian_uid, "Reject Renewal", f"Rejected renewal request #{req.id} for student {req.student_id}, book {req.book_id}. Reason: {reason}")
-
-        db.session.commit()
 
         # Send in-app notification to student
         book = Book.query.get(req.book_id)
@@ -709,59 +717,57 @@ def inventory():
     books = books_query.all()
     students = students_query.all()
     student_map = {s.id: s.name for s in students}
-    
-    # N+1 Query Optimization for Inventory
-    # Count total issues and returns per book
-    issue_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter_by(action='Issue').group_by(IssueRecord.book_id).subquery()
-    return_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter_by(action='Return').group_by(IssueRecord.book_id).subquery()
-    
-    book_stats = db.session.query(
-        Book.id, 
-        func.coalesce(issue_counts.c.count, 0).label('total_issues'),
-        func.coalesce(return_counts.c.count, 0).label('total_returns')
-    ).outerjoin(issue_counts, Book.id == issue_counts.c.book_id) \
-     .outerjoin(return_counts, Book.id == return_counts.c.book_id).all()
-     
-    stats_map = {bs.id: (bs.total_issues, bs.total_returns) for bs in book_stats}
-    
-    # Active issues query: books currently held by students
-    active_issues = db.session.query(IssueRecord).filter_by(action='Issue').all()
-    active_returns = db.session.query(IssueRecord).filter_by(action='Return').all()
-    
-    # Compute active holds
-    book_active_issues = {} # book_id -> dict(student_id -> balance)
-    book_issue_dates = {}   # book_id -> dict(student_id -> list of issue dates)
-    
-    for r in active_issues:
-        if r.book_id not in book_active_issues:
-            book_active_issues[r.book_id] = {}
-            book_issue_dates[r.book_id] = {}
-        book_active_issues[r.book_id][r.student_id] = book_active_issues[r.book_id].get(r.student_id, 0) + 1
-        
-        if r.student_id not in book_issue_dates[r.book_id]:
-            book_issue_dates[r.book_id][r.student_id] = []
-        book_issue_dates[r.book_id][r.student_id].append(r.timestamp)
-        
-    for r in active_returns:
-        if r.book_id in book_active_issues and r.student_id in book_active_issues[r.book_id]:
-            book_active_issues[r.book_id][r.student_id] -= 1
+
+    # Single IssueRecord query scoped to matched books (avoids redundant subqueries & full-table scans)
+    matched_book_ids = [b.id for b in books]
+    total_issues_by_book = {}
+    total_returns_by_book = {}
+    book_active_balances = {}
+    book_latest_issues = {}
+
+    if matched_book_ids:
+        tx_rows = IssueRecord.query.filter(
+            IssueRecord.book_id.in_(matched_book_ids),
+            IssueRecord.action.in_(['Issue', 'Return'])
+        ).order_by(IssueRecord.timestamp.desc()).all()
+
+        for r in tx_rows:
+            if r.action == 'Issue':
+                total_issues_by_book[r.book_id] = total_issues_by_book.get(r.book_id, 0) + 1
+                balances = book_active_balances.setdefault(r.book_id, {})
+                balances[r.student_id] = balances.get(r.student_id, 0) + 1
+                book_latest_issues.setdefault(r.book_id, {}).setdefault(r.student_id, []).append(r)
+            elif r.action == 'Return':
+                total_returns_by_book[r.book_id] = total_returns_by_book.get(r.book_id, 0) + 1
+                balances = book_active_balances.setdefault(r.book_id, {})
+                balances[r.student_id] = balances.get(r.student_id, 0) - 1
+
+    # Ensure active borrower names still resolve when search filters students out
+    missing_borrower_ids = {
+        sid
+        for balances in book_active_balances.values()
+        for sid, bal in balances.items()
+        if bal > 0 and sid not in student_map
+    }
+    if missing_borrower_ids:
+        for extra_stu in Student.query.filter(Student.id.in_(missing_borrower_ids)).all():
+            student_map[extra_stu.id] = extra_stu.name
 
     for b in books:
-        t_issues, t_returns = stats_map.get(b.id, (0, 0))
+        t_issues = total_issues_by_book.get(b.id, 0)
+        t_returns = total_returns_by_book.get(b.id, 0)
         b.issued = t_issues - t_returns
         b.active_issues_list = []
-        
-        if b.issued > 0 and b.id in book_active_issues:
-            balances = book_active_issues[b.id]
-            for sid, balance in balances.items():
+
+        if b.issued > 0 and b.id in book_active_balances:
+            for sid, balance in book_active_balances[b.id].items():
                 if balance > 0:
                     student_name = student_map.get(sid, "Unknown Student")
-                    # We take the most recent issue date if there are multiple active issues
-                    # Or we could just pop dates, but for simplicity we get the max date available
-                    dates = sorted(book_issue_dates[b.id].get(sid, [datetime.datetime.now()]), reverse=True)
+                    issues_for_pair = book_latest_issues.get(b.id, {}).get(sid, [])
                     for i in range(balance):
-                        issue_date = dates[i] if i < len(dates) else datetime.datetime.now()
-                        due_date = issue_date + datetime.timedelta(days=14)
+                        rec = issues_for_pair[i] if i < len(issues_for_pair) else None
+                        issue_date = rec.timestamp if rec else datetime.datetime.now()
+                        due_date = (getattr(rec, 'due_date', None) if rec else None) or (issue_date + datetime.timedelta(days=14))
                         b.active_issues_list.append({
                             'student_id': sid,
                             'student_name': student_name,
@@ -809,9 +815,7 @@ def delete_book(bid):
             db.session.delete(book)
             db.session.commit()
             log_audit(session.get('uid'), "Delete Book", f"Deleted book '{bid}'.")
-            qr_path = os.path.join(current_app.config['QR_FOLDER'], f"book_{bid}.png")
-            if os.path.exists(qr_path):
-                os.remove(qr_path)
+            _delete_qr("book", bid)
             flash(f"Book '{bid}' deleted successfully!")
         except Exception as e:
             db.session.rollback()
@@ -830,9 +834,7 @@ def delete_student(sid):
         try:
             db.session.delete(student)
             db.session.commit()
-            qr_path = os.path.join(current_app.config['QR_FOLDER'], f"student_{sid}.png")
-            if os.path.exists(qr_path):
-                os.remove(qr_path)
+            _delete_qr("student", sid)
             flash(f"Student '{sid}' deleted successfully!")
         except Exception as e:
             db.session.rollback()
@@ -992,7 +994,7 @@ def print_qrs():
     books = Book.query.all()
     students = Student.query.all()
 
-    qr_dir = os.path.join(current_app.root_path, 'static', 'qrcodes')
+    qr_dir = current_app.config['QR_FOLDER']
     valid_books = [b for b in books if os.path.exists(os.path.join(qr_dir, f"book_{b.id}.png"))]
     valid_students = [s for s in students if os.path.exists(os.path.join(qr_dir, f"student_{s.id}.png"))]
 
@@ -1010,14 +1012,16 @@ def update_student_profile():
         return redirect(url_for('auth.login'))
 
     current_email = (student.email or '').strip()
-    current_phone = re.sub(r'[\s\-().]', '', (student.phone or '').strip())
+    current_phone = normalize_phone(student.phone)
 
     submitted_email = request.form.get('email')
     submitted_phone = request.form.get('phone')
 
     next_email = submitted_email.strip() if submitted_email is not None else current_email
-    next_phone_raw = submitted_phone.strip() if submitted_phone is not None else current_phone
-    next_phone_norm = re.sub(r'[\s\-().]', '', next_phone_raw)
+    next_phone_norm = normalize_phone(submitted_phone) if submitted_phone is not None else current_phone
+    if next_phone_norm and not PHONE_REGEX.fullmatch(next_phone_norm):
+        flash("Error: Please enter a valid phone number (10-15 digits) or leave blank.")
+        return redirect(url_for('web.stu_dash'))
     next_phone = next_phone_norm if next_phone_norm != '' else None
 
     email_changed = (

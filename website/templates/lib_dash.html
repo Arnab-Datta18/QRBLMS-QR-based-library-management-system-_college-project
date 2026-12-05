@@ -63,7 +63,6 @@
             flex-direction: column;
             justify-content: space-between;
             overflow-y: auto;
-            padding-bottom: 20px;
             box-shadow: 4px 0 25px rgba(0, 0, 0, 0.15);
             z-index: 100;
             transition: transform 0.3s ease-in-out;
@@ -104,7 +103,6 @@
         }
         .nav-link.active {
             color: #ffffff !important;
-            background-color: #DA291C !important;
             background: #DA291C !important;
             box-shadow: 0 4px 10px rgba(218, 41, 28, 0.2) !important;
             transform: none;
@@ -647,6 +645,9 @@
                         </span>
                     </div>
                 </div>
+                <button type="button" class="btn btn-dark rounded-pill px-3 py-2 d-none d-md-inline-flex align-items-center shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#adminModal">
+                    <i class="bi bi-shield-lock-fill me-2 text-danger"></i> Admin Security
+                </button>
             </div>
 
             <!-- Statistics Cards: stack vertically on mobile (col-12 col-md-4) -->
@@ -1063,19 +1064,10 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 
     <script>
-        // Removes Flash Messages after a few seconds
         document.addEventListener("DOMContentLoaded", function() {
-            setTimeout(function() {
-                let flashMessages = document.querySelectorAll('.flash-msg');
-                flashMessages.forEach(function(msg) {
-                    msg.style.transition = "opacity 0.5s ease-out";
-                    msg.style.opacity = "0";
-                    setTimeout(function() { msg.remove(); }, 500);
-                });
-            }, 4500);
-
             // --- CHART RENDERING LOGIC ---
             const ctx = document.getElementById('libraryChart').getContext('2d');
 
@@ -1132,69 +1124,18 @@
                 }
             });
 
-            // Mobile Sidebar drawer toggle
-            const mobileMenuToggle = document.getElementById('mobileMenuToggle');
-            const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
-            const sidebarNav = document.getElementById('sidebarNav');
-            const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+            const titleEl = document.getElementById('generalTitleInput');
+            const msgEl = document.getElementById('generalMessageInput');
+            if (titleEl) titleEl.addEventListener('input', updateGeneralCounters);
+            if (msgEl) msgEl.addEventListener('input', updateGeneralCounters);
+            updateGeneralCounters();
 
-            function openSidebar() {
-                if (sidebarNav) sidebarNav.classList.add('show');
-                if (sidebarBackdrop) sidebarBackdrop.classList.add('show');
-                document.body.style.overflow = 'hidden';
-            }
-
-            function closeSidebar() {
-                if (sidebarNav) sidebarNav.classList.remove('show');
-                if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
-                document.body.style.overflow = '';
-            }
-
-            if (mobileMenuToggle) {
-                mobileMenuToggle.addEventListener('click', openSidebar);
-            }
-            if (sidebarCloseBtn) {
-                sidebarCloseBtn.addEventListener('click', closeSidebar);
-            }
-            if (sidebarBackdrop) {
-                sidebarBackdrop.addEventListener('click', closeSidebar);
-            }
-
-            // Close sidebar when clicking any nav item on mobile
-            if (sidebarNav) {
-                sidebarNav.querySelectorAll('.nav-link').forEach(function(link) {
-                    link.addEventListener('click', function() {
-                        if (window.innerWidth <= 768) {
-                            closeSidebar();
-                        }
-                    });
-                });
+            const pendingCount = {{ pending_renewals_count | default(0) }};
+            if (pendingCount > 0) {
+                const pendingBtn = document.querySelector('.filter-pill-btn');
+                filterRenewals('pending', pendingBtn);
             }
         });
-
-        // SMART LOADING JAVASCRIPT (For <a> tags)
-        function smartLoading(element, text) {
-            let originalText = element.innerHTML;
-            let width = element.offsetWidth;
-            element.style.width = width + 'px';
-
-            element.innerHTML = `<span class="spinner-border spinner-border-sm mb-1 me-2" role="status"></span>${text}`;
-            element.style.pointerEvents = 'none';
-            element.style.opacity = '0.8';
-
-            setTimeout(() => {
-                element.innerHTML = originalText;
-                element.style.pointerEvents = 'auto';
-                element.style.opacity = '1';
-                element.style.width = 'auto';
-            }, 3000);
-        }
-
-        // SMART LOADING JAVASCRIPT (For <button> tags inside forms)
-        function smartLoadingBtn(btn, text) {
-            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status"></span>${text}`;
-            btn.classList.add('disabled');
-        }
 
         // --- LOAN RENEWAL FILTER & REJECTION MODAL HANDLERS ---
         function openRejectModal(requestId, studentName, bookTitle) {
@@ -1317,27 +1258,13 @@
         function submitConfirmedBroadcast() {
             const form = document.getElementById('generalNotificationForm');
             const confirmBtn = document.getElementById('confirmSendBroadcastBtn');
-            if (!form) return;
-            if (confirmBtn) {
-                smartLoadingBtn(confirmBtn, 'Sending...');
+            if (form) {
+                if (confirmBtn) {
+                    smartLoadingBtn(confirmBtn, 'Sending...');
+                }
+                form.submit();
             }
-            form.submit();
         }
-
-        // Auto-select filter on DOMContentLoaded
-        document.addEventListener("DOMContentLoaded", function() {
-            const titleEl = document.getElementById('generalTitleInput');
-            const msgEl = document.getElementById('generalMessageInput');
-            if (titleEl) titleEl.addEventListener('input', updateGeneralCounters);
-            if (msgEl) msgEl.addEventListener('input', updateGeneralCounters);
-            updateGeneralCounters();
-
-            const pendingCount = {{ pending_renewals_count | default(0) }};
-            if (pendingCount > 0) {
-                const pendingBtn = document.querySelector('.filter-pill-btn');
-                filterRenewals('pending', pendingBtn);
-            }
-        });
     </script>
 </body>
 </html>

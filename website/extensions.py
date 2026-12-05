@@ -1,7 +1,17 @@
+import re
 from urllib.parse import urljoin, urlparse
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.security import check_password_hash
+
+PHONE_REGEX = re.compile(r'^\+?[0-9]{10,15}$')
+
+
+def normalize_phone(raw_phone):
+    """Strip common formatting characters from a phone number, or return '' if empty."""
+    if raw_phone is None:
+        return ""
+    return re.sub(r'[\s\-().]', '', str(raw_phone).strip())
 
 # Proxy-aware in-memory rate limiter (no external Redis required for PythonAnywhere)
 limiter = Limiter(

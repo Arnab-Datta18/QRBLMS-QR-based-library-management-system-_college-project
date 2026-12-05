@@ -5,19 +5,18 @@ import io
 import json
 import re
 from flask import Blueprint, jsonify, request, current_app
-from extensions import limiter, escape_like_pattern, verify_stored_password
+from extensions import limiter, escape_like_pattern, verify_stored_password, normalize_phone, PHONE_REGEX
 from models import (
     Student, Book, IssueRecord, Paper, Notification, RenewalRequest,
     DeviceToken, db, log_audit, IST_TZ, _to_utc_iso, _to_ist_iso,
 )
 from sqlalchemy import func
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
 from PIL import Image
 from notification_service import (
     create_notification,
     notify_password_changed,
-    notify_broadcast,
     ensure_initial_notifications,
     send_expo_push,
     sync_student_loan_notifications_if_past_cutoff,
@@ -27,40 +26,54 @@ api_bp = Blueprint('api', __name__, url_prefix='/api')
 
 EMAIL_REGEX = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$')
 
+
+def _find_student_by_id(raw_id):
+    cleaned = str(raw_id).strip() if raw_id is not None else ""
+    if not cleaned:
+        return None
+    return Student.query.filter(func.lower(func.trim(Student.id)) == cleaned.lower()).first()
+
+
 def _resolve_student_avatar_url(student):
     """
     Resolves a student's canonical avatar URL path with cache-busting timestamp when backed
-    by an uploaded file on disk (supports both mobile avatar_<id>.jpg and web filename formats).
+    by an uploaded file on disk (prefers explicit student.profile_pic_url when present on disk,
+    falling back to mobile avatar_<id>.jpg if present).
     """
     if not student:
         return None
     canonical_sid = student.id
     upload_folder = os.path.join(current_app.root_path, 'static', 'uploads')
+
+    raw_pic = (getattr(student, 'profile_pic_url', None) or '').strip()
+    if raw_pic:
+        if raw_pic.startswith(('http://', 'https://')):
+            return raw_pic
+        if raw_pic.startswith('/static/'):
+            rel_path = raw_pic.split('?', 1)[0].lstrip('/')
+            abs_path = os.path.join(current_app.root_path, rel_path)
+            if os.path.exists(abs_path):
+                return raw_pic if '?' in raw_pic else f"{raw_pic}?t={int(os.path.getmtime(abs_path))}"
+        elif raw_pic.startswith('static/'):
+            abs_path = os.path.join(current_app.root_path, raw_pic.split('?', 1)[0])
+            if os.path.exists(abs_path):
+                return f"/{raw_pic}?t={int(os.path.getmtime(abs_path))}" if '?' not in raw_pic else f"/{raw_pic}"
+        else:
+            clean_name = os.path.basename(raw_pic.split('?', 1)[0])
+            web_path = os.path.join(upload_folder, clean_name)
+            if os.path.exists(web_path):
+                return f"/static/uploads/{clean_name}?t={int(os.path.getmtime(web_path))}"
+
     safe_filename = secure_filename(f"avatar_{canonical_sid}.jpg")
     dest_path = os.path.join(upload_folder, safe_filename)
     if os.path.exists(dest_path):
         mtime = int(os.path.getmtime(dest_path))
         return f"/static/uploads/{safe_filename}?t={mtime}"
 
-    raw_pic = (getattr(student, 'profile_pic_url', None) or '').strip()
-    if not raw_pic:
-        return None
-    if raw_pic.startswith(('http://', 'https://')):
-        return raw_pic
-    if raw_pic.startswith('/static/'):
-        rel_path = raw_pic.split('?', 1)[0].lstrip('/')
-        abs_path = os.path.join(current_app.root_path, rel_path)
-        if os.path.exists(abs_path) and '?' not in raw_pic:
-            return f"{raw_pic}?t={int(os.path.getmtime(abs_path))}"
-        return raw_pic
-    if raw_pic.startswith('static/'):
-        return f"/{raw_pic}"
-
-    clean_name = os.path.basename(raw_pic.split('?', 1)[0])
-    web_path = os.path.join(upload_folder, clean_name)
-    if os.path.exists(web_path):
-        return f"/static/uploads/{clean_name}?t={int(os.path.getmtime(web_path))}"
-    return f"/static/uploads/{raw_pic}"
+    if raw_pic:
+        clean_name = os.path.basename(raw_pic.split('?', 1)[0])
+        return f"/static/uploads/{clean_name}"
+    return None
 
 def _serialize_student_profile(student):
     avatar_url = _resolve_student_avatar_url(student)
@@ -201,11 +214,7 @@ def api_change_password():
         }), 404
 
     # Verify current password
-    is_valid = False
-    if student.password.startswith('scrypt:') or student.password.startswith('pbkdf2:'):
-        is_valid = check_password_hash(student.password, current_password)
-    else:
-        is_valid = (student.password == current_password)
+    is_valid, _ = verify_stored_password(student.password, current_password)
 
     if not is_valid:
         log_audit(student.id, "API Password Change Failed", "Incorrect current password attempt.")
@@ -364,102 +373,108 @@ def api_upload_avatar():
         "profile_pic": avatar_url,
     }), 200
 
+_DEPT_DISPLAY_MAP = {
+    "CST": "Computer Science & Technology (CST)",
+    "ETC": "Electronics & Telecommunication (ETC)",
+    "CE": "Civil Engineering (CE)",
+}
+
+
+def _format_semester_display(sem_val):
+    sem_str = str(sem_val) if sem_val is not None else "5"
+    if sem_str.isdigit():
+        num = int(sem_str)
+        suffix = {1: "1st", 2: "2nd", 3: "3rd"}.get(num, f"{num}th")
+        return f"{suffix} Semester"
+    if "semester" in sem_str.lower():
+        return sem_str
+    return f"{sem_str} Semester"
+
+
+def _format_dept_display(raw_dept):
+    dept_val = raw_dept or "Computer Science & Technology (CST)"
+    return _DEPT_DISPLAY_MAP.get(dept_val.upper(), dept_val)
+
+
 @api_bp.route('/student/dashboard/<student_id>', methods=['GET'])
 @api_bp.route('/student/profile/<student_id>', methods=['GET'])
 def api_student_dashboard(student_id):
     """Returns active issues, fines, demographic profile, and exact Student QR payload."""
-    lookup_sid = str(student_id).strip()
-    student = Student.query.filter(
-        func.lower(func.trim(Student.id)) == func.lower(lookup_sid)
-    ).first()
+    student = _find_student_by_id(student_id)
     if not student:
         return jsonify({"message": "Student not found"}), 404
     canonical_sid = student.id
+    norm_sid = canonical_sid.strip().lower()
 
-    issue_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter(
-        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-        IssueRecord.action == 'Issue'
-    ).group_by(IssueRecord.book_id).subquery()
-    return_counts = db.session.query(IssueRecord.book_id, func.count(IssueRecord.id).label('count')).filter(
-        func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-        IssueRecord.action == 'Return'
-    ).group_by(IssueRecord.book_id).subquery()
-    
-    active_books_query = db.session.query(
-        Book, 
-        func.coalesce(issue_counts.c.count, 0).label('issues'), 
-        func.coalesce(return_counts.c.count, 0).label('returns')
-    ).outerjoin(issue_counts, Book.id == issue_counts.c.book_id) \
-     .outerjoin(return_counts, Book.id == return_counts.c.book_id) \
-     .filter(func.coalesce(issue_counts.c.count, 0) > func.coalesce(return_counts.c.count, 0)).all()
+    # Single query for student's Issue & Return records (eliminates per-book IssueRecord queries)
+    student_records = IssueRecord.query.filter(
+        func.lower(func.trim(IssueRecord.student_id)) == norm_sid,
+        IssueRecord.action.in_(['Issue', 'Return'])
+    ).order_by(IssueRecord.timestamp.desc()).all()
+
+    balance_by_book = {}
+    latest_issue_by_book = {}
+    for rec in student_records:
+        if rec.action == 'Issue':
+            balance_by_book[rec.book_id] = balance_by_book.get(rec.book_id, 0) + 1
+            if rec.book_id not in latest_issue_by_book:
+                latest_issue_by_book[rec.book_id] = rec
+        elif rec.action == 'Return':
+            balance_by_book[rec.book_id] = balance_by_book.get(rec.book_id, 0) - 1
+
+    active_book_ids = [bid for bid, bal in balance_by_book.items() if bal > 0 and bid in latest_issue_by_book]
+    books_by_id = {b.id: b for b in Book.query.filter(Book.id.in_(active_book_ids)).all()} if active_book_ids else {}
+
+    loan_ids = [latest_issue_by_book[bid].id for bid in active_book_ids if bid in books_by_id]
+    latest_renewal_by_loan = {}
+    if loan_ids:
+        for req in RenewalRequest.query.filter(RenewalRequest.loan_id.in_(loan_ids)).order_by(RenewalRequest.created_at.desc()).all():
+            if req.loan_id not in latest_renewal_by_loan:
+                latest_renewal_by_loan[req.loan_id] = req
 
     total_fine = 0
     active_issues = []
+    today = datetime.datetime.now()
 
-    for b, issues, returns in active_books_query:
-        last_issue = IssueRecord.query.filter(
-            func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-            IssueRecord.book_id == b.id,
-            IssueRecord.action == 'Issue'
-        ).order_by(IssueRecord.timestamp.desc()).first()
-        if last_issue:
-            issue_date = last_issue.timestamp
-            due_date = getattr(last_issue, 'due_date', None) or (issue_date + datetime.timedelta(days=14))
-            today = datetime.datetime.now()
+    for bid in active_book_ids:
+        b = books_by_id.get(bid)
+        if not b:
+            continue
+        last_issue = latest_issue_by_book[bid]
+        issue_date = last_issue.timestamp
+        due_date = getattr(last_issue, 'due_date', None) or (issue_date + datetime.timedelta(days=14))
 
-            is_overdue = False
-            fine = 0
-            if today > due_date:
-                is_overdue = True
-                days_late = (today - due_date).days
-                fine = days_late * 5
+        is_overdue = False
+        fine = 0
+        if today > due_date:
+            is_overdue = True
+            days_late = (today - due_date).days
+            fine = days_late * 5
 
-            total_fine += fine
+        total_fine += fine
 
-            # Track renewal metadata & latest request
-            ren_count = getattr(last_issue, 'renewal_count', 0) or 0
-            latest_renewal = RenewalRequest.query.filter_by(loan_id=last_issue.id).order_by(RenewalRequest.created_at.desc()).first()
-            has_pending = (latest_renewal is not None and latest_renewal.status == 'pending')
-            can_renew = (not is_overdue) and (ren_count < 1) and (not has_pending)
+        ren_count = getattr(last_issue, 'renewal_count', 0) or 0
+        latest_renewal = latest_renewal_by_loan.get(last_issue.id)
+        has_pending = (latest_renewal is not None and latest_renewal.status == 'pending')
+        can_renew = (not is_overdue) and (ren_count < 1) and (not has_pending)
 
-            active_issues.append({
-                'issue_id': last_issue.id,
-                'book_id': b.id,
-                'book_name': b.title,
-                'author': b.author,
-                'issue_date': issue_date.strftime('%Y-%m-%d'),
-                'due_date': due_date.strftime('%Y-%m-%d'),
-                'is_overdue': is_overdue,
-                'renewal_count': ren_count,
-                'max_renewals': 1,
-                'can_renew': can_renew,
-                'latest_renewal': latest_renewal.to_dict() if latest_renewal else None,
-                'qr_code_string': f"BOOK:{b.id}"
-            })
+        active_issues.append({
+            'issue_id': last_issue.id,
+            'book_id': b.id,
+            'book_name': b.title,
+            'author': b.author,
+            'issue_date': issue_date.strftime('%Y-%m-%d'),
+            'due_date': due_date.strftime('%Y-%m-%d'),
+            'is_overdue': is_overdue,
+            'renewal_count': ren_count,
+            'max_renewals': 1,
+            'can_renew': can_renew,
+            'latest_renewal': latest_renewal.to_dict() if latest_renewal else None,
+            'qr_code_string': f"BOOK:{b.id}"
+        })
 
-    # Format semester string (e.g., "5th Semester")
-    sem_val = student.semester
-    sem_str = str(sem_val) if sem_val is not None else "5"
-    if sem_str.isdigit():
-        num = int(sem_str)
-        if num == 1: suffix = "1st"
-        elif num == 2: suffix = "2nd"
-        elif num == 3: suffix = "3rd"
-        else: suffix = f"{num}th"
-        semester_display = f"{suffix} Semester"
-    elif "semester" in sem_str.lower():
-        semester_display = sem_str
-    else:
-        semester_display = f"{sem_str} Semester"
-
-    dept_display = student.dept or "Computer Science & Technology (CST)"
-    if dept_display.upper() == "CST":
-        dept_display = "Computer Science & Technology (CST)"
-    elif dept_display.upper() == "ETC":
-        dept_display = "Electronics & Telecommunication (ETC)"
-    elif dept_display.upper() == "CE":
-        dept_display = "Civil Engineering (CE)"
-
+    semester_display = _format_semester_display(student.semester)
+    dept_display = _format_dept_display(student.dept)
     avatar_url = _resolve_student_avatar_url(student)
 
     # Lightweight IST time-gated fallback (>= 09:00 AM IST): recovers today's due/overdue reminder if morning cron missed
@@ -471,7 +486,7 @@ def api_student_dashboard(student_id):
     try:
         ensure_initial_notifications(canonical_sid)
         unread_notifications_count = Notification.query.filter(
-            func.lower(func.trim(Notification.student_id)) == func.lower(canonical_sid),
+            func.lower(func.trim(Notification.student_id)) == norm_sid,
             Notification.is_read == False
         ).count()
     except Exception as notif_err:
@@ -521,7 +536,7 @@ def api_update_student_profile(student_id=None):
         return jsonify({"status": "error", "message": "Provide email or phone to update."}), 400
 
     existing_email = (student.email or "").strip()
-    existing_phone = re.sub(r'[\s\-().]', '', (student.phone or "").strip())
+    existing_phone = normalize_phone(student.phone)
     pending_updates = {}
 
     if 'email' in data:
@@ -534,18 +549,16 @@ def api_update_student_profile(student_id=None):
 
     if 'phone' in data:
         raw_phone = data.get('phone')
-        phone_text = str(raw_phone).strip() if raw_phone is not None else ""
-        if phone_text == "":
+        next_phone_norm = normalize_phone(raw_phone)
+        if next_phone_norm == "":
             normalized_phone = None
-            next_phone_norm = ""
         else:
-            normalized_phone = re.sub(r'[\s\-().]', '', phone_text)
-            if not re.fullmatch(r'^\+?[0-9]{10,15}$', normalized_phone):
+            normalized_phone = next_phone_norm
+            if not PHONE_REGEX.fullmatch(normalized_phone):
                 return jsonify({
                     "status": "error",
                     "message": "Please enter a valid phone number (10–15 digits) or clear it to remove."
                 }), 400
-            next_phone_norm = normalized_phone
 
         if next_phone_norm != existing_phone:
             pending_updates['phone'] = normalized_phone
@@ -828,64 +841,6 @@ def api_mark_all_notifications_read():
         "unread_count": 0
     }), 200
 
-@api_bp.route('/notifications/targeted', methods=['POST'])
-def api_targeted_notification():
-    data = request.get_json() or {}
-    notif_type = data.get('type', 'notice')
-    title = data.get('title')
-    body = data.get('body')
-    dept = data.get('dept')
-    semester = data.get('semester')
-
-    if not title or not body:
-        return jsonify({"status": "error", "message": "title and body are required"}), 400
-
-    query = Student.query
-    if dept:
-        query = query.filter_by(dept=dept)
-    if semester:
-        try:
-            query = query.filter_by(semester=int(semester))
-        except Exception:
-            pass
-
-    target_students = query.all()
-    count = 0
-    chip_text = f"{dept or 'General'} · Sem {semester or 'All'}"
-    for stu in target_students:
-        create_notification(
-            student_id=stu.id,
-            notif_type=notif_type,
-            title=title,
-            body=body,
-            channel_id='updates',
-            meta={"department": dept, "semester": semester, "chipText": chip_text}
-        )
-        count += 1
-
-    return jsonify({
-        "status": "success",
-        "message": f"Sent targeted notification to {count} students",
-        "count": count
-    }), 200
-
-@api_bp.route('/notifications/broadcast', methods=['POST'])
-def api_broadcast_notification():
-    data = request.get_json() or {}
-    title = data.get('title')
-    body = data.get('body')
-    important = data.get('important', False)
-
-    if not title or not body:
-        return jsonify({"status": "error", "message": "title and body are required"}), 400
-
-    count = notify_broadcast(title, body, important=important)
-    return jsonify({
-        "status": "success",
-        "message": f"Broadcast sent to {count} students",
-        "count": count
-    }), 200
-
 @api_bp.route('/register-device', methods=['POST'])
 @api_bp.route('/register_device', methods=['POST'])
 def api_register_device():
@@ -993,7 +948,7 @@ def api_test_push_notification():
     )
 
     result = send_expo_push(
-        student_id=student_id,
+        tokens=[d.token for d in active_devices],
         title="🔔 TCEA Library Connected",
         body="Active — Due notices and library alerts are connected.",
         data={"screen": "Notifications", "route": "Notifications"},
@@ -1101,9 +1056,22 @@ def api_history(student_id):
     book_ids = list({r.book_id for r in return_records})
     books_map = {b.id: b for b in Book.query.filter(Book.id.in_(book_ids)).all()} if book_ids else {}
 
+    issues_by_book = {}
+    if book_ids:
+        all_issue_rows = IssueRecord.query.filter(
+            IssueRecord.student_id == student_id,
+            IssueRecord.book_id.in_(book_ids),
+            IssueRecord.action == 'Issue'
+        ).order_by(IssueRecord.timestamp.desc()).all()
+        for ir in all_issue_rows:
+            issues_by_book.setdefault(ir.book_id, []).append(ir)
+
     for r in return_records:
         b = books_map.get(r.book_id)
-        last_issue = IssueRecord.query.filter_by(student_id=student_id, book_id=r.book_id, action='Issue').filter(IssueRecord.timestamp <= r.timestamp).order_by(IssueRecord.timestamp.desc()).first()
+        last_issue = next(
+            (ir for ir in issues_by_book.get(r.book_id, []) if ir.timestamp <= r.timestamp),
+            None,
+        )
         issue_date_str = last_issue.timestamp.strftime('%Y-%m-%d') if last_issue else 'N/A'
         return_date_str = r.timestamp.strftime('%Y-%m-%d')
 
@@ -1127,22 +1095,6 @@ def api_pyq(student_id):
         student = Student.query.get(student_id)
         if not student:
             return jsonify({"message": "Student not found"}), 404
-
-        # Dynamically check if year column exists in paper table and migrate safely if missing
-        from sqlalchemy import text
-        has_year_col = True
-        try:
-            paper_cols = [row[1] for row in db.session.execute(text("PRAGMA table_info(paper)")).fetchall()]
-            if 'year' not in paper_cols:
-                has_year_col = False
-                try:
-                    db.session.execute(text("ALTER TABLE paper ADD COLUMN year VARCHAR(10) DEFAULT '2025'"))
-                    db.session.commit()
-                    has_year_col = True
-                except Exception:
-                    db.session.rollback()
-        except Exception:
-            pass
 
         # Normalize semester representation (e.g. "5", "5th Sem", 5)
         sem_str = str(student.semester) if student.semester is not None else ""
@@ -1185,11 +1137,8 @@ def api_pyq(student_id):
         papers = query.all()
         pyqs = []
         for p in papers:
-            year_val = "2025"
-            if has_year_col:
-                raw_yr = getattr(p, 'year', None)
-                if raw_yr and str(raw_yr).strip():
-                    year_val = str(raw_yr).strip()
+            raw_yr = getattr(p, 'year', None)
+            year_val = str(raw_yr).strip() if raw_yr and str(raw_yr).strip() else "2025"
 
             pyqs.append({
                 "paper_id": p.id,
@@ -1201,26 +1150,7 @@ def api_pyq(student_id):
 
         return jsonify({"pyqs": pyqs}), 200
 
-    except Exception as e:
-        current_app.logger.error(f"api_pyq error: {e}")
+    except Exception:
+        current_app.logger.exception("api_pyq error")
         db.session.rollback()
-        # Fallback safe query using raw SQL if ORM has mapping or schema mismatch
-        try:
-            from sqlalchemy import text
-            rows = db.session.execute(
-                text("SELECT id, course, dept, semester, filename FROM paper")
-            ).fetchall()
-            pyqs = []
-            for r in rows:
-                p_id, p_course, p_dept, p_sem, p_file = r[0], r[1], r[2], r[3], r[4]
-                pyqs.append({
-                    "paper_id": p_id,
-                    "title": p_file or "Question Paper",
-                    "subject": f"{p_dept or 'General'} Sem {p_sem or ''}".strip(),
-                    "year": "2025",
-                    "pdf_url": f"/static/uploads/{p_file}" if p_file else ""
-                })
-            return jsonify({"pyqs": pyqs}), 200
-        except Exception as fallback_e:
-            current_app.logger.error(f"api_pyq fallback error: {fallback_e}")
-            return jsonify({"pyqs": []}), 200
+        return jsonify({"status": "error", "message": "Failed to fetch academic papers."}), 500

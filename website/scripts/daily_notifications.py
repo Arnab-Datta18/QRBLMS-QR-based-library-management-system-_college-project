@@ -17,47 +17,20 @@ website_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if website_dir not in sys.path:
     sys.path.insert(0, website_dir)
 
-from flask import has_app_context, current_app
+from flask import has_app_context
 from App import create_app
-from models import db, Student, Book, IssueRecord, Notification
+from models import db, Student, Book, IssueRecord, Notification, DeviceToken, IST_TZ
 from sqlalchemy import func
 from notification_service import (
     _format_book_title,
+    _is_valid_expo_token,
+    _is_push_already_sent,
     cleanup_old_notifications,
     get_ist_now,
     build_loan_reminder_specs,
     dispatch_loan_reminder_notification,
 )
 
-def _dispatch_daily_loan_reminder(
-    canonical_sid,
-    notif_type,
-    title,
-    body,
-    in_app_channel,
-    meta,
-    dedup_key,
-    push_data,
-    push_channel_id="tcea-library-urgent",
-):
-    """
-    Creates the in-app reminder record if missing and dispatches an independent
-    high-priority Expo push notification unless this dedup_key was already pushed.
-    Returns (was_triggered: bool, push_delivered: int, push_result: dict|None).
-    """
-    res = dispatch_loan_reminder_notification(
-        student_id=canonical_sid,
-        notif_type=notif_type,
-        title=title,
-        body=body,
-        in_app_channel=in_app_channel,
-        meta=meta,
-        dedup_key=dedup_key,
-        push_data=push_data,
-        push_channel_id=push_channel_id,
-        send_push=True,
-    )
-    return res["triggered"], res["delivered"], res["push_result"]
 
 def _execute_daily_notifications_core():
     start_time = get_ist_now()
@@ -101,61 +74,112 @@ def _execute_daily_notifications_core():
 
     print(f"Discovered {len(active_loans)} active loan(s) across catalog.")
 
+    # Batch prefetch students, latest issue records, existing dedup notifications, and active device tokens
+    raw_norm_sids = {str(stu_id).strip().lower() for stu_id, _, _ in active_loans if stu_id and str(stu_id).strip()}
+    students_by_norm = {}
+    if raw_norm_sids:
+        for stu in Student.query.filter(func.lower(func.trim(Student.id)).in_(raw_norm_sids)).all():
+            students_by_norm[stu.id.strip().lower()] = stu
+
+    loan_pairs = []
+    processed_students = set()
+    for stu_id, book_id, book_title in active_loans:
+        raw_sid = str(stu_id).strip() if stu_id else ""
+        if not raw_sid:
+            continue
+        stu = students_by_norm.get(raw_sid.lower())
+        canonical_sid = stu.id if stu else raw_sid
+        processed_students.add(canonical_sid)
+        loan_pairs.append((canonical_sid, canonical_sid.strip().lower(), book_id, book_title))
+
+    active_book_ids = {book_id for _, _, book_id, _ in loan_pairs}
+    canonical_norm_sids = {norm_sid for _, norm_sid, _, _ in loan_pairs}
+    latest_issue_map = {}
+    if active_book_ids and canonical_norm_sids:
+        issue_rows = IssueRecord.query.filter(
+            func.lower(func.trim(IssueRecord.student_id)).in_(canonical_norm_sids),
+            IssueRecord.book_id.in_(active_book_ids),
+            IssueRecord.action == 'Issue'
+        ).order_by(IssueRecord.timestamp.desc()).all()
+        for row in issue_rows:
+            pair_key = (str(row.student_id).strip().lower(), row.book_id)
+            if pair_key not in latest_issue_map:
+                latest_issue_map[pair_key] = row
+
+    loan_specs = []
+    candidate_dedup_keys = set()
+    for canonical_sid, norm_sid, book_id, book_title in loan_pairs:
+        last_issue = latest_issue_map.get((norm_sid, book_id))
+        if not last_issue:
+            continue
+        b_title = _format_book_title(book_title)
+        specs = build_loan_reminder_specs(canonical_sid, last_issue, book_id, b_title, today, today_str)
+        for spec in specs:
+            dkey = spec["dedup_key"].strip().lower()
+            candidate_dedup_keys.add(dkey)
+            loan_specs.append((canonical_sid, norm_sid, spec, dkey))
+
+    existing_notifs = {}
+    if candidate_dedup_keys and canonical_norm_sids:
+        rows = Notification.query.filter(
+            func.lower(func.trim(Notification.student_id)).in_(canonical_norm_sids),
+            Notification.dedup_key.isnot(None),
+            func.lower(func.trim(Notification.dedup_key)).in_(candidate_dedup_keys),
+        ).all()
+        for row in rows:
+            if row.student_id and row.dedup_key:
+                existing_notifs[(row.student_id.strip().lower(), row.dedup_key.strip().lower())] = row
+
+    pending_push_sids = {
+        norm_sid
+        for _, norm_sid, _, dkey in loan_specs
+        if not _is_push_already_sent(existing_notifs.get((norm_sid, dkey)))
+    }
+    tokens_by_norm_sid = {sid: [] for sid in pending_push_sids}
+    if pending_push_sids:
+        for tok in DeviceToken.query.filter(
+            func.lower(func.trim(DeviceToken.student_id)).in_(pending_push_sids),
+            DeviceToken.is_active == True,
+        ).all():
+            if _is_valid_expo_token(tok.token):
+                tokens_by_norm_sid.setdefault(tok.student_id.strip().lower(), []).append(str(tok.token).strip())
+
     due_reminders_count = 0
     overdue_alerts_count = 0
     push_delivered_count = 0
     skipped_count = 0
     no_token_students = set()
     push_errors = []
-    processed_students = set()
 
-    for stu_id, book_id, book_title in active_loans:
-        raw_sid = str(stu_id).strip() if stu_id else ""
-        student = Student.query.filter(
-            func.lower(func.trim(Student.id)) == func.lower(raw_sid)
-        ).first() if raw_sid else None
-        canonical_sid = student.id if student else raw_sid
-        if not canonical_sid:
-            continue
-        processed_students.add(canonical_sid)
-
-        last_issue = IssueRecord.query.filter(
-            func.lower(func.trim(IssueRecord.student_id)) == func.lower(canonical_sid),
-            IssueRecord.book_id == book_id,
-            IssueRecord.action == 'Issue'
-        ).order_by(IssueRecord.timestamp.desc()).first()
-
-        if not last_issue:
-            continue
-
-        b_title = _format_book_title(book_title)
-        specs = build_loan_reminder_specs(canonical_sid, last_issue, book_id, b_title, today, today_str)
-
-        for spec in specs:
-            triggered, delivered, push_res = _dispatch_daily_loan_reminder(
-                canonical_sid=canonical_sid,
-                notif_type=spec["notif_type"],
-                title=spec["title"],
-                body=spec["body"],
-                in_app_channel=spec["in_app_channel"],
-                meta=spec["meta"],
-                dedup_key=spec["dedup_key"],
-                push_data=spec["push_data"],
-                push_channel_id=spec["push_channel_id"],
-            )
-            if triggered:
-                if spec["notif_type"] == "due":
-                    due_reminders_count += 1
-                else:
-                    overdue_alerts_count += 1
-                push_delivered_count += delivered
-                if push_res:
-                    if push_res.get("status") == "no_tokens":
-                        no_token_students.add(canonical_sid)
-                    elif push_res.get("errors"):
-                        push_errors.extend(push_res["errors"])
+    for canonical_sid, norm_sid, spec, dkey in loan_specs:
+        res = dispatch_loan_reminder_notification(
+            student_id=canonical_sid,
+            notif_type=spec["notif_type"],
+            title=spec["title"],
+            body=spec["body"],
+            in_app_channel=spec["in_app_channel"],
+            meta=spec["meta"],
+            dedup_key=spec["dedup_key"],
+            push_data=spec["push_data"],
+            push_channel_id=spec["push_channel_id"],
+            send_push=True,
+            existing_notif=existing_notifs.get((norm_sid, dkey)),
+            preloaded_tokens=tokens_by_norm_sid.get(norm_sid, []),
+        )
+        if res["triggered"]:
+            if spec["notif_type"] == "due":
+                due_reminders_count += 1
             else:
-                skipped_count += 1
+                overdue_alerts_count += 1
+            push_delivered_count += res["delivered"]
+            push_res = res["push_result"]
+            if push_res:
+                if push_res.get("status") == "no_tokens":
+                    no_token_students.add(canonical_sid)
+                elif push_res.get("errors"):
+                    push_errors.extend(push_res["errors"])
+        else:
+            skipped_count += 1
 
     end_time = get_ist_now()
     duration = (end_time - start_time).total_seconds()
@@ -169,7 +193,6 @@ def _execute_daily_notifications_core():
     if push_errors:
         print(f"  • Expo push errors: {push_errors}")
 
-    ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
     return {
         "status": "success",
         "processed_students": len(processed_students),
@@ -182,7 +205,7 @@ def _execute_daily_notifications_core():
         "push_errors": push_errors,
         "cleaned_notifications": deleted_old or 0,
         "duration_seconds": round(duration, 3),
-        "timestamp": end_time.replace(tzinfo=ist_tz).isoformat()
+        "timestamp": end_time.replace(tzinfo=IST_TZ).isoformat()
     }
 
 def run_daily_notifications(app=None):

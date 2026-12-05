@@ -1,15 +1,22 @@
 from flask import Blueprint, render_template, request, redirect, session, url_for, flash, current_app
 from sqlalchemy import func
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 from models import Student, Librarian, db, log_audit
 from extensions import limiter, verify_stored_password
 
 auth_bp = Blueprint('auth', __name__)
 
+_ROLE_AUTH_CONFIG = {
+    'librarian': (Librarian, lambda _user: 'Admin', 'web.lib_dash', 'Librarian logged in successfully via web dashboard.'),
+    'student': (Student, lambda user: user.name, 'web.stu_dash', 'Student logged in successfully via web dashboard.'),
+}
+
+
 @auth_bp.route('/')
 @auth_bp.route('/login', methods=['GET'])
-def login(): 
+def login():
     return render_template('login.html')
+
 
 @auth_bp.route('/auth', methods=['POST'])
 @auth_bp.route('/login', methods=['POST'])
@@ -20,27 +27,18 @@ def auth():
     pwd = request.form.get('pwd') or ''
 
     try:
-        if role == 'librarian' and uid and pwd:
-            lib = Librarian.query.filter(func.lower(func.trim(Librarian.id)) == uid.lower()).first()
-            is_valid, needs_upgrade = verify_stored_password(lib.password if lib else None, pwd)
-            if lib and is_valid:
+        config_entry = _ROLE_AUTH_CONFIG.get(role)
+        if config_entry and uid and pwd:
+            model_cls, user_label_fn, target_endpoint, audit_msg = config_entry
+            account = model_cls.query.filter(func.lower(func.trim(model_cls.id)) == uid.lower()).first()
+            is_valid, needs_upgrade = verify_stored_password(account.password if account else None, pwd)
+            if account and is_valid:
                 if needs_upgrade:
-                    lib.password = generate_password_hash(pwd)
+                    account.password = generate_password_hash(pwd)
                     db.session.commit()
-                session['role'], session['user'], session['uid'] = 'librarian', 'Admin', lib.id
-                log_audit(lib.id, "Login Success", "Librarian logged in successfully via web dashboard.")
-                return redirect(url_for('web.lib_dash'))
-
-        elif role == 'student' and uid and pwd:
-            stu = Student.query.filter(func.lower(func.trim(Student.id)) == uid.lower()).first()
-            is_valid, needs_upgrade = verify_stored_password(stu.password if stu else None, pwd)
-            if stu and is_valid:
-                if needs_upgrade:
-                    stu.password = generate_password_hash(pwd)
-                    db.session.commit()
-                session['role'], session['user'], session['uid'] = 'student', stu.name, stu.id
-                log_audit(stu.id, "Login Success", "Student logged in successfully via web dashboard.")
-                return redirect(url_for('web.stu_dash'))
+                session['role'], session['user'], session['uid'] = role, user_label_fn(account), account.id
+                log_audit(account.id, "Login Success", audit_msg)
+                return redirect(url_for(target_endpoint))
     except Exception:
         db.session.rollback()
         current_app.logger.exception("Web login error")
@@ -60,8 +58,11 @@ def change_password():
     if not role:
         return redirect(url_for('auth.login'))
 
-    current_pwd = request.form.get('current_pwd')
-    new_pwd = request.form.get('new_pwd')
+    current_pwd = request.form.get('current_pwd') or ''
+    new_pwd = request.form.get('new_pwd') or ''
+    if not current_pwd or not new_pwd:
+        flash("Error: Both current and new passwords are required.")
+        return redirect(url_for('web.stu_dash' if role == 'student' else 'web.lib_dash'))
 
     user = None
     redirect_page = 'auth.login'
@@ -74,11 +75,7 @@ def change_password():
         redirect_page = 'web.lib_dash'
 
     if user:
-        is_valid = False
-        if user.password.startswith('scrypt:') or user.password.startswith('pbkdf2:'):
-            is_valid = check_password_hash(user.password, current_pwd)
-        else:
-            is_valid = (user.password == current_pwd)
+        is_valid, _ = verify_stored_password(user.password, current_pwd)
 
         if is_valid:
             try:

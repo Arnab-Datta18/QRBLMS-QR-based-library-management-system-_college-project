@@ -22,7 +22,7 @@
 .qrblms-footer-standalone {
     width: 100%;
     max-width: 850px;
-    margin: 0 auto;
+    margin: 16px auto 0;
 }
 
 .qrblms-footer-grid {
@@ -103,10 +103,12 @@
     font-family: inherit;
     font-size: 0.9rem;
     font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
     text-decoration: none;
     text-align: left;
     cursor: pointer;
-    transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .qrblms-footer-link:hover,
@@ -159,11 +161,12 @@
 .qrblms-app-modal {
     width: 100%;
     max-width: 480px;
+    max-height: 90dvh;
+    overflow-y: auto;
     background: #ffffff;
     color: #0f172a;
     border-radius: 18px;
     box-shadow: 0 24px 48px rgba(7, 27, 49, 0.35);
-    overflow: hidden;
     animation: qrblmsModalIn 0.2s ease-out;
 }
 
@@ -216,6 +219,8 @@
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
+    letter-spacing: normal;
+    text-transform: none;
     transition: background-color 0.2s ease;
 }
 

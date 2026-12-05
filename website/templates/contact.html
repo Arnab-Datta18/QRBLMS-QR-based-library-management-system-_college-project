@@ -101,6 +101,7 @@
             if (btn) btn.innerHTML = '<i class="bi bi-check2"></i> Copied!';
             setTimeout(function() {
                 if (btn) btn.innerHTML = '<i class="bi bi-clipboard"></i> Copy Email';
+                if (statusEl) statusEl.classList.add('d-none');
             }, 2500);
         }
 

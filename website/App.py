@@ -4,7 +4,7 @@ from flask_cors import CORS
 from dotenv import load_dotenv
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
-from models import db, Librarian, DeviceToken
+from models import db, Librarian
 from extensions import limiter, is_safe_redirect_url
 from routes.auth_routes import auth_bp
 from routes.web_routes import web_bp
@@ -37,8 +37,8 @@ def create_app(test_config=None):
         or _DEFAULT_SECRET_KEY
     )
     app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get("DATABASE_URL") or 'sqlite:///library.db'
-    app.config['UPLOAD_FOLDER'] = 'static/uploads'
-    app.config['QR_FOLDER'] = 'static/qrcodes'
+    app.config['UPLOAD_FOLDER'] = os.path.join(app.root_path, 'static', 'uploads')
+    app.config['QR_FOLDER'] = os.path.join(app.root_path, 'static', 'qrcodes')
     app.config['DIRECT_APK_URL'] = os.environ.get("DIRECT_APK_URL") or _DEFAULT_DIRECT_APK_URL
     app.config['APP_RELEASES_URL'] = os.environ.get("APP_RELEASES_URL") or _DEFAULT_APP_RELEASES_URL
 
@@ -118,26 +118,6 @@ def create_app(test_config=None):
             except Exception:
                 db.session.rollback()
 
-            # Ensure device_token table and indexes exist for native push notifications
-            try:
-                db.session.execute(text("""
-                    CREATE TABLE IF NOT EXISTS device_token (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        student_id VARCHAR(50) NOT NULL,
-                        token VARCHAR(255) UNIQUE NOT NULL,
-                        platform VARCHAR(20) DEFAULT 'android',
-                        is_active BOOLEAN DEFAULT 1,
-                        created_at DATETIME,
-                        updated_at DATETIME,
-                        FOREIGN KEY(student_id) REFERENCES student(id)
-                    )
-                """))
-                db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_device_token_student_id ON device_token (student_id)"))
-                db.session.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_device_token_token ON device_token (token)"))
-                db.session.commit()
-            except Exception:
-                db.session.rollback()
-
             # Ensure default admin account exists
             try:
                 if not Librarian.query.filter_by(id='admin').first():
@@ -145,34 +125,6 @@ def create_app(test_config=None):
                     default_admin = Librarian(id='admin', password=hashed_pw)
                     db.session.add(default_admin)
                     db.session.commit()
-            except Exception:
-                db.session.rollback()
-
-            # Clean up legacy book title typo in catalog books & stored notifications
-            try:
-                db.session.execute(text("""
-                    UPDATE book
-                    SET title = 'Database management system'
-                    WHERE lower(trim(title)) IN ('data base managment system', 'database managment system')
-                """))
-                db.session.execute(text("""
-                    UPDATE notification
-                    SET body = replace(replace(replace(body,
-                        'Data base managment system', 'Database management system'),
-                        'data base managment system', 'Database management system'),
-                        'managment', 'management')
-                    WHERE lower(body) LIKE '%managment%' OR lower(body) LIKE '%data base managment%'
-                """))
-                db.session.execute(text("""
-                    UPDATE notification
-                    SET meta_json = replace(replace(replace(meta_json,
-                        'Data base managment system', 'Database management system'),
-                        'data base managment system', 'Database management system'),
-                        'managment', 'management')
-                    WHERE meta_json IS NOT NULL
-                      AND (lower(meta_json) LIKE '%managment%' OR lower(meta_json) LIKE '%data base managment%')
-                """))
-                db.session.commit()
             except Exception:
                 db.session.rollback()
         except Exception as e:

@@ -222,7 +222,7 @@
         /* --- TASK 3: RESPONSIVE CSS GRID FOR STUDENTS --- */
         .documents-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 340px));
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
             gap: 20px;
             width: 100%;
         }
@@ -453,6 +453,10 @@
                 padding: 20px 16px;
                 margin-bottom: 20px;
             }
+            .flash-msg {
+                border-radius: 14px !important;
+                word-break: break-word;
+            }
         }
 
         @media (max-width: 576px) {
@@ -481,7 +485,8 @@
             {% if student %}
             <a href="{{ url_for('web.stu_dash') }}" class="text-decoration-none">
                 <img src="{% if student.profile_pic_url %}{% if student.profile_pic_url.startswith('/static/') %}{{ student.profile_pic_url }}{% else %}{{ url_for('static', filename='uploads/' ~ student.profile_pic_url) }}{% endif %}{% else %}https://ui-avatars.com/api/?name={{ student.name | urlencode }}&background=DA291C&color=fff{% endif %}" 
-                     alt="Profile" class="profile-icon-header shadow-sm" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
+                     alt="Profile" class="profile-icon-header shadow-sm" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;"
+                     onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name={{ student.name | urlencode }}&background=DA291C&color=fff';">
             </a>
             {% elif session['role'] == 'librarian' %}
             <a href="{{ url_for('web.lib_dash') }}" class="text-decoration-none">
@@ -557,26 +562,26 @@
                 <h2 class="h5 fw-bold mb-3 text-dark"><i class="bi bi-cloud-arrow-up-fill text-danger me-2"></i>Upload New Document</h2>
                 <form action="{{ url_for('web.upload_paper') }}" method="POST" enctype="multipart/form-data">
                     <div class="row g-3 gy-3 align-items-center">
-                        <div class="col-12 col-md-2">
-                            <select name="course" id="courseSelect" class="form-select" style="text-overflow: ellipsis; white-space: nowrap; padding-right: 2.25rem !important;" required>
+                        <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+                            <select name="course" id="courseSelect" class="form-select" required>
                                 <option value="" disabled selected>Course</option>
                                 <option value="Diploma">Diploma</option>
                                 <option value="B.Tech">B.Tech</option>
                                 <option value="M.Tech">M.Tech</option>
                             </select>
                         </div>
-                        <div class="col-12 col-md-2">
-                            <select name="dept" id="deptSelect" class="form-select" style="text-overflow: ellipsis; white-space: nowrap; padding-right: 2.25rem !important;" required>
+                        <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+                            <select name="dept" id="deptSelect" class="form-select" required>
                                 <option value="" disabled selected>Department</option>
                             </select>
                         </div>
-                        <div class="col-12 col-md-2">
-                            <select name="sem" id="semSelect" class="form-select" style="text-overflow: ellipsis; white-space: nowrap; padding-right: 2.25rem !important;" required>
+                        <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+                            <select name="sem" id="semSelect" class="form-select" required>
                                 <option value="" disabled selected>Semester</option>
                             </select>
                         </div>
-                        <div class="col-12 col-md-2">
-                            <select name="year" id="yearSelect" class="form-select" style="text-overflow: ellipsis; white-space: nowrap; padding-right: 2.25rem !important;" required>
+                        <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+                            <select name="year" id="yearSelect" class="form-select" required>
                                 <option value="" disabled selected>Year</option>
                                 <option value="2026">2026</option>
                                 <option value="2025" selected>2025</option>
@@ -588,10 +593,10 @@
                             </select>
                         </div>
 
-                        <div class="col-12 col-md-2">
+                        <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
                             <input type="file" name="file" class="form-control" required>
                         </div>
-                        <div class="col-12 col-md-2">
+                        <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
                             <button type="submit" class="btn btn-tcea w-100 m-0">Upload</button>
                         </div>
                     </div>
@@ -692,85 +697,16 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 
     <script>
         document.addEventListener("DOMContentLoaded", function() {
-            setTimeout(function() {
-                let flashMessages = document.querySelectorAll('.flash-msg');
-                flashMessages.forEach(function(msg) {
-                    msg.style.transition = "opacity 0.5s ease-out";
-                    msg.style.opacity = "0";
-                    setTimeout(function() { msg.remove(); }, 500);
-                });
-            }, 4500);
-
-            const courseSelect = document.getElementById('courseSelect');
-            const deptSelect = document.getElementById('deptSelect');
-            const semSelect = document.getElementById('semSelect');
-
-            if (courseSelect) {
-                const courseRules = {
-                    "Diploma": { maxSemesters: 6, departments: ["CST", "ECE", "EE", "ME", "CE"] },
-                    "B.Tech": { maxSemesters: 8, departments: ["CSE", "ECE", "EE", "ME", "CE", "AIML"] },
-                    "M.Tech": { maxSemesters: 4, departments: ["Microelectronics and VLSI"] }
-                };
-
-                courseSelect.addEventListener('change', function() {
-                    const selectedCourse = this.value;
-                    const rule = courseRules[selectedCourse];
-
-                    deptSelect.innerHTML = '<option value="" disabled selected>Department</option>';
-                    semSelect.innerHTML = '<option value="" disabled selected>Semester</option>';
-
-                    if (rule) {
-                        rule.departments.forEach(function(dept) {
-                            deptSelect.appendChild(new Option(dept, dept));
-                        });
-                        for (let i = 1; i <= rule.maxSemesters; i++) {
-                            semSelect.appendChild(new Option(i, i));
-                        }
-                    }
-                });
-            }
-
-            // Mobile Sidebar drawer toggle
-            const mobileMenuToggle = document.getElementById('mobileMenuToggle');
-            const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
-            const sidebarNav = document.getElementById('sidebarNav');
-            const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-
-            function openSidebar() {
-                if (sidebarNav) sidebarNav.classList.add('show');
-                if (sidebarBackdrop) sidebarBackdrop.classList.add('show');
-                document.body.style.overflow = 'hidden';
-            }
-
-            function closeSidebar() {
-                if (sidebarNav) sidebarNav.classList.remove('show');
-                if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
-                document.body.style.overflow = '';
-            }
-
-            if (mobileMenuToggle) {
-                mobileMenuToggle.addEventListener('click', openSidebar);
-            }
-            if (sidebarCloseBtn) {
-                sidebarCloseBtn.addEventListener('click', closeSidebar);
-            }
-            if (sidebarBackdrop) {
-                sidebarBackdrop.addEventListener('click', closeSidebar);
-            }
-
-            // Close sidebar when clicking any nav item on mobile
-            if (sidebarNav) {
-                sidebarNav.querySelectorAll('.nav-link').forEach(function(link) {
-                    link.addEventListener('click', function() {
-                        if (window.innerWidth <= 768) {
-                            closeSidebar();
-                        }
-                    });
-                });
-            }
+            window.QRBLMSDashboard.bindCourseCascade(
+                document.getElementById('courseSelect'),
+                document.getElementById('deptSelect'),
+                document.getElementById('semSelect'),
+                { mode: 'required' }
+            );
         });
     </script>
 </body>
