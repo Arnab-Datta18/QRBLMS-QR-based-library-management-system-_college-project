@@ -19,6 +19,7 @@ from notification_service import (
     notify_broadcast,
     ensure_initial_notifications,
     send_expo_push,
+    sync_student_loan_notifications_if_past_cutoff,
 )
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
@@ -447,8 +448,12 @@ def api_student_dashboard(student_id):
 
     avatar_url = _resolve_student_avatar_url(student)
 
-    # Unread notifications count (daily due/overdue reminders run strictly via 8:00 AM IST cron)
+    # Lightweight IST time-gated fallback (>= 09:00 AM IST): recovers today's due/overdue reminder if morning cron missed
     unread_notifications_count = 0
+    try:
+        sync_student_loan_notifications_if_past_cutoff(canonical_sid, cutoff_hour=9, send_push=True)
+    except Exception as sync_err:
+        print(f"Error syncing fallback notifications for dashboard ({canonical_sid}): {sync_err}")
     try:
         ensure_initial_notifications(canonical_sid)
         unread_notifications_count = Notification.query.filter(
@@ -1010,7 +1015,7 @@ def api_cron_daily_notifications():
             "timestamp": _to_utc_iso(datetime.datetime.utcnow())
         }), 200
 
-    configured_secret = os.environ.get('CRON_SECRET', DEFAULT_CRON_SECRET).strip()
+    configured_secret = (os.environ.get('CRON_SECRET') or DEFAULT_CRON_SECRET).strip()
 
     header_secret = request.headers.get('X-Cron-Secret', '').strip()
     auth_header = request.headers.get('Authorization', '').strip()

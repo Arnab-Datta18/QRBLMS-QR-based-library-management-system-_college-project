@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { 
   View, 
   Text, 
@@ -8,12 +8,15 @@ import {
   Pressable,
   StatusBar,
   Modal,
-  Animated
+  Animated,
+  AppState,
+  Platform
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as Brightness from 'expo-brightness';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, PlusJakartaSans_500Medium, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
@@ -78,6 +81,84 @@ export default function Home({ navigation: propNav }: any) {
   const [catalog, setCatalog] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [gatepassModalVisible, setGatepassModalVisible] = useState(false);
+
+  // Auto-brightness refs for Gatepass QR modal
+  const savedBrightnessRef = useRef<number | null>(null);
+  const wasUsingSystemBrightnessRef = useRef<boolean | null>(null);
+  const brightnessBoostedRef = useRef(false);
+  const gatepassVisibleRef = useRef(false);
+
+  const boostBrightnessForQr = useCallback(async () => {
+    try {
+      const available = await Brightness.isAvailableAsync();
+      if (!available) return;
+
+      if (!brightnessBoostedRef.current) {
+        if (Platform.OS === 'android') {
+          try {
+            wasUsingSystemBrightnessRef.current = await Brightness.isUsingSystemBrightnessAsync();
+          } catch {
+            wasUsingSystemBrightnessRef.current = null;
+          }
+        }
+        const currentBrightness = await Brightness.getBrightnessAsync();
+        if (typeof currentBrightness === 'number' && Number.isFinite(currentBrightness) && currentBrightness >= 0 && currentBrightness <= 1) {
+          savedBrightnessRef.current = currentBrightness;
+        }
+      }
+
+      brightnessBoostedRef.current = true;
+      await Brightness.setBrightnessAsync(1.0);
+    } catch (err) {
+      console.warn('Unable to boost brightness for Gatepass QR:', err);
+    }
+  }, []);
+
+  const restoreBrightness = useCallback(async () => {
+    if (!brightnessBoostedRef.current) return;
+    brightnessBoostedRef.current = false;
+
+    const prevBrightness = savedBrightnessRef.current;
+    const wasUsingSystem = wasUsingSystemBrightnessRef.current;
+    savedBrightnessRef.current = null;
+    wasUsingSystemBrightnessRef.current = null;
+
+    try {
+      if (Platform.OS === 'android' && wasUsingSystem) {
+        await Brightness.restoreSystemBrightnessAsync();
+      } else if (typeof prevBrightness === 'number' && prevBrightness >= 0 && prevBrightness <= 1) {
+        await Brightness.setBrightnessAsync(prevBrightness);
+      } else if (Platform.OS === 'android') {
+        await Brightness.restoreSystemBrightnessAsync();
+      }
+    } catch (err) {
+      console.warn('Unable to restore brightness after Gatepass QR:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    gatepassVisibleRef.current = gatepassModalVisible;
+    if (gatepassModalVisible) {
+      boostBrightnessForQr();
+    } else {
+      restoreBrightness();
+    }
+  }, [gatepassModalVisible, boostBrightnessForQr, restoreBrightness]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        restoreBrightness();
+      } else if (gatepassVisibleRef.current) {
+        boostBrightnessForQr();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      restoreBrightness();
+    };
+  }, [boostBrightnessForQr, restoreBrightness]);
 
   // Styled Auto-Dismiss Toast state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -544,8 +625,8 @@ const s = StyleSheet.create({
   gatepassBadges: { flexDirection: 'row', gap: 6, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' },
   gatepassBadge: { backgroundColor: '#E6EAF8', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   gatepassBadgeText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11, color: C.navy },
-  gatepassQrContainer: { backgroundColor: '#FFFFFF', padding: 16, borderRadius: 24, borderWidth: 2, borderColor: '#EEF1FB', alignItems: 'center', ...shadow, shadowOpacity: 0.06 },
-  gatepassQrInner: { padding: 8, backgroundColor: '#FFFFFF', borderRadius: 16 },
+  gatepassQrContainer: { backgroundColor: '#FFFFFF', padding: 14, borderRadius: 24, borderWidth: 2, borderColor: '#EEF1FB', alignItems: 'center', ...shadow, shadowOpacity: 0.06 },
+  gatepassQrInner: { padding: 12, backgroundColor: '#FFFFFF', borderRadius: 16 },
   highBrightnessPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFBEB', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, marginTop: 10 },
   highBrightnessText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11.5, color: '#D97706' },
   gatepassFooterHint: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12, color: '#4B5563', textAlign: 'center', marginTop: 16, lineHeight: 18, paddingHorizontal: 10 },

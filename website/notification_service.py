@@ -490,6 +490,29 @@ def sync_student_loan_notifications(student_id, send_push=True):
         "push_delivered": push_delivered,
     }
 
+def sync_student_loan_notifications_if_past_cutoff(student_id, cutoff_hour=9, send_push=True):
+    """
+    IST time-gated fallback for student dashboard sync:
+    Executes only when current IST hour >= cutoff_hour (09:00 AM IST by default)
+    so pre-dawn / early-morning dashboard opens never send reminders before the 8:00 AM IST cron.
+    Deduplication + pushSent prevent duplicate rows or duplicate Expo pushes if cron succeeded.
+    """
+    now_ist = get_ist_now()
+    if now_ist.hour < cutoff_hour:
+        return {
+            "student_id": student_id,
+            "skipped": True,
+            "reason": "before_cutoff",
+            "ist_time": now_ist.strftime("%H:%M:%S"),
+            "reminders_checked": 0,
+            "push_triggered": 0,
+            "push_delivered": 0,
+        }
+    res = sync_student_loan_notifications(student_id, send_push=send_push)
+    res["skipped"] = False
+    res["ist_time"] = now_ist.strftime("%H:%M:%S")
+    return res
+
 def notify_issue_book(student_id, book):
     """Rule 2a: Digital Issue Receipt"""
     b_title = _format_book_title(book.title if book else "Book")

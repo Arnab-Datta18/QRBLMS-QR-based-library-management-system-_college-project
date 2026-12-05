@@ -2,8 +2,10 @@ name: Daily Library Reminder Notifications
 
 on:
   schedule:
-    # 02:30 UTC = 8:00 AM IST (Indian Standard Time) every morning
+    # 02:30 UTC = 8:00 AM IST (Indian Standard Time) primary daily slot
     - cron: '30 2 * * *'
+    # 04:15 UTC = 9:45 AM IST backup slot (idempotent no-op if 8:00 AM succeeded)
+    - cron: '15 4 * * *'
   workflow_dispatch: # Allows manual trigger from GitHub Actions dashboard anytime
 
 jobs:
@@ -14,17 +16,35 @@ jobs:
       - name: Send Trigger Request to Production Server
         run: |
           # Use GitHub secret if configured, otherwise fallback to default secret
-          SECRET="${{ secrets.CRON_SECRET }}"
+          SECRET="$(printf '%s' "${{ secrets.CRON_SECRET }}" | tr -d '\r\n' | xargs)"
           if [ -z "$SECRET" ]; then
             SECRET="qrblms-library-cron-secret-2026"
           fi
 
-          echo "Triggering TCEA Library daily notifications..."
-          RESPONSE=$(curl -fsS -X POST "https://qrblms.pythonanywhere.com/api/cron/daily-notifications" \
+          echo "Triggering TCEA Library daily notifications at $(date -u '+%Y-%m-%d %H:%M:%S UTC')..."
+          TMP_BODY=$(mktemp)
+          HTTP_CODE=$(curl -sS -o "$TMP_BODY" -w "%{http_code}" \
+            -X POST "https://qrblms.pythonanywhere.com/api/cron/daily-notifications" \
             -H "Content-Type: application/json" \
             -H "X-Cron-Secret: $SECRET" \
+            --connect-timeout 15 \
+            --max-time 60 \
             --retry 3 \
             --retry-delay 5)
 
+          RESPONSE=$(cat "$TMP_BODY")
+          rm -f "$TMP_BODY"
+
+          echo "HTTP Status: $HTTP_CODE"
           echo "Response from server:"
           echo "$RESPONSE"
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Daily notification cron failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
+
+          if ! printf '%s' "$RESPONSE" | grep -q '"status"[[:space:]]*:[[:space:]]*"success"'; then
+            echo "::error::Daily notification endpoint did not report success status"
+            exit 1
+          fi
