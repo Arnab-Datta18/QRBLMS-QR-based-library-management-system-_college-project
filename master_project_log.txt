@@ -1,64 +1,412 @@
-TCEA Digital Library 2.0 (QRBLMS) - Master Project Log
+TCEA Digital Library 2.0 (QRBLMS) - Master Project Engineering Log
+Last Updated: 2026-12-06
+Semester Scope: 5th Semester Major Project-1 (Complete Final System Record)
 
 ================================================================================
-1. BACKEND ARCHITECTURE & ENTERPRISE SECURITY (The Foundation)
+1. PROJECT OVERVIEW & ACADEMIC METADATA
 ================================================================================
-- Custom Database Migration: Engineered a custom `try/except` startup script in `App.py` using `db.session.execute()` to safely execute raw SQL `ALTER TABLE` commands, appending new columns (`phone`, `profile_pic_url`) without dropping SQLite database records or losing data.
-- Global Error Handling: Built a global error handling net (400, 401, 403, 404, 500). Returns sanitized JSON payloads for `/api/` routes (mobile) and polite HTML error messages for web routes.
-- Audit Logging System: Created an `AuditLog` table tracking database modifications. Injected `log_audit()` into critical routes (web logins, API logins, book additions, book deletions) to track timestamps, actions, and IP addresses.
-- File-Upload Security: Implemented strict validation for profile pictures and PYQ documents (2MB limits, restricted to .jpg/.jpeg/.png or .pdf, and utilized Werkzeug's `secure_filename()` to prevent directory traversal attacks).
-- Authentication Upgrades: Secured user authentication with `werkzeug.security` password hashing. Built a fallback mechanism in login routes to automatically detect and transparently upgrade legacy plaintext passwords to secure hashes upon login.
-- Two-Token API Auth: Engineered a JWT-based two-token system for the mobile app, providing short-lived `access_tokens` and long-lived `refresh_tokens`.
-- Query Optimization: Implemented SQLAlchemy N+1 query optimization using `func.coalesce` and subqueries to significantly speed up dashboard and inventory loading times by batching issue/return counts.
-- Environment Configuration: Enforced `dotenv` loading, removing hardcoded `debug=True` in production and dynamically reading `FLASK_DEBUG` from environment variables.
+- Project Title       : QR-Based Library Management System (QRBLMS)
+- Institution         : Techno College of Engineering Agartala (TCEA), Maheshkhola, Agartala
+- Academic Program    : 5th Semester Major Project-1 — Diploma in Computer Science & Technology (CST)
+- Developer           : Arnab Datta
+- Project Guide       : Dr. Barnali Chowdhury
+- Support Email       : arnabdatta18@zohomail.in
+- Source Repository   : https://github.com/Arnab-Datta18/QRBLMS-QR-based-library-management-system-_college-project
+- Live Web Portal     : https://qrblms.pythonanywhere.com
+- Official Android APK: GitHub Release v1.0.0 (`QRBLMS.apk`, 89.2 MB, non-prerelease)
+  - Direct APK URL    : https://github.com/Arnab-Datta18/QRBLMS-QR-based-library-management-system-_college-project/releases/latest/download/QRBLMS.apk
+  - Releases Index    : https://github.com/Arnab-Datta18/QRBLMS-QR-based-library-management-system-_college-project/releases
+- Android Package ID  : com.tcea.library (EAS Project ID: 32fea263-0d01-4719-a298-bd2a56aaa71e)
+
+Complete Technology Stack:
+- Backend & Database  : Python 3, Flask 3.1.3, Flask-SQLAlchemy 3.1.1, SQLAlchemy 2.0.49,
+                        SQLite (`sqlite:///library.db`), PyJWT, python-dotenv, flask-cors,
+                        Werkzeug 3.1.8 (ProxyFix reverse-proxy middleware, scrypt/pbkdf2 hashing,
+                        secure_filename), Flask-Limiter 4.1.1 (memory:// storage, swallow_errors=True),
+                        qrcode 8.2, Pillow 12.2.0
+- Web Frontend        : Jinja2 3.1.6, Bootstrap 5.3.0, Bootstrap Icons 1.10.5, Google Fonts (Poppins),
+                        Chart.js, html5-qrcode (browser camera QR scanner), shared dashboard.js & footer.css
+- Mobile Companion    : React Native 0.88.1, Expo SDK ~58.1.1, React 19.3.0, TypeScript ~6.0.3,
+                        React Navigation v7 (Native Stack + Bottom Tabs), Axios 1.20.0,
+                        expo-secure-store, expo-local-authentication, expo-brightness, expo-clipboard,
+                        expo-notifications, expo-device, expo-constants, expo-image-picker,
+                        expo-file-system, expo-sharing, expo-intent-launcher, expo-linear-gradient,
+                        expo-splash-screen, @react-native-async-storage/async-storage,
+                        react-native-qrcode-svg, react-native-svg, Ionicons (@expo/vector-icons),
+                        Plus Jakarta Sans & JetBrains Mono fonts
+- Push & Automation   : EAS Build (preview APK profile & production autoIncrement),
+                        Firebase Cloud Messaging FCM v1 (`google-services.json`),
+                        Expo Push API v2 (`https://exp.host/--/api/v2/push/send`),
+                        GitHub Actions (`.github/workflows/daily-reminders.yml`)
+
+Final Cleaned Repository Directory Architecture:
+QRBLMS 5TH SEM FINAL/
+├── .github/workflows/
+│   └── daily-reminders.yml              # 8:00 AM & 9:45 AM IST cron trigger
+├── .gitignore
+├── APP_STATE.md                         # Historical mobile architecture audit snapshot (Nov 2026)
+├── README.md                            # Repository quick-start & architecture overview
+├── prd.md                               # Product Requirements Document
+├── master_project_log.txt               # Complete semester engineering log (this file)
+├── website/
+│   ├── App.py                           # Flask app factory, ProxyFix, security headers, error handlers, startup migrations
+│   ├── extensions.py                    # Flask-Limiter, verify_stored_password, normalize_phone, escape_like_pattern, safe redirect helper
+│   ├── models.py                        # 9 SQLAlchemy ORM models, IST_TZ helpers, TYPE_CHECKING signatures
+│   ├── notification_service.py          # Expo Push API v2 dispatcher, reminder builder, dedup, general broadcasts
+│   ├── requirements.txt                 # Cleaned Python dependencies (pyzbar/opencv/numpy removed)
+│   ├── .env.example                     # Environment variable template
+│   ├── routes/
+│   │   ├── auth_routes.py               # Web login (/auth, /login), logout, change_password, student password reset
+│   │   ├── web_routes.py                # Student/librarian dashboards, QR registration, scanner transactions, renewals, inventory, PYQs, public pages
+│   │   └── api_routes.py                # REST APIs (/api/*) for mobile app & daily cron trigger
+│   ├── scripts/
+│   │   └── daily_notifications.py       # Batch-prefetched daily reminder & cleanup engine
+│   ├── static/
+│   │   ├── college.jpg, logo.png, robots.txt, sitemap.xml
+│   │   ├── css/footer.css               # Shared global footer & Android App modal styles
+│   │   ├── js/dashboard.js              # Consolidated sidebar toggle, flash auto-dismiss, course cascade & button spinners
+│   │   └── sound/beep.mp3               # Scanner confirmation audio
+│   └── templates/
+│       ├── partials/footer.html         # Global 3-column footer + interactive Android App download modal
+│       ├── public_base.html             # Base layout for public pages
+│       ├── project_info.html, contact.html, policies.html
+│       ├── login.html, stu_dash.html, lib_dash.html
+│       ├── inventory.html, registration.html, scanning.html, paper.html, print_qrs.html
+└── mobile_app/
+    ├── App.tsx, index.ts, app.json, eas.json, google-services.json, package.json, package-lock.json, tsconfig.json
+    ├── api/            (auth.ts, client.ts)
+    ├── context/        (ThemeContext.tsx, StudentProfileContext.tsx)
+    ├── utils/          (connectivity.ts, notificationIcons.ts, pushNotifications.ts)
+    ├── components/     (DarkModeSwitch.tsx, HeaderAvatarButton.tsx, NotificationCategoryCard.tsx, OfflineScreen.tsx, Skeleton.tsx)
+    ├── screens/        (Login.tsx, Home.tsx, Borrowed.tsx, Academics.tsx, Notifications.tsx, Profile.tsx)
+    └── assets/         (icon.png, android-icon-monochrome.png, favicon.png, logo.png, splash.png, splash_logo.png, splash_ring.png, notifications/tcea_notification_icon_1024.png)
 
 ================================================================================
-2. STUDENT WEB PORTAL (UI & Features)
+2. DATABASE SCHEMA, MODELS & MIGRATIONS (`website/models.py`, `App.py`)
 ================================================================================
-- Modern Aesthetics: Designed a Glassmorphism UI utilizing blurred backdrops (`backdrop-filter: blur`), energetic 3D floating background orbs, 3D hover micro-animations on book cards, and dynamic Flash Message notifications.
-- Contextual Dashboard (`stu_dash.html`): Built a smart Dashboard suggesting "Available Books" filtered automatically by the logged-in student's specific Department and Semester.
-- Active Loans Manager: A table calculating Overdue statuses in real-time, mapping Due Dates (14 days from issue), and actively computing pending Fines (₹5 per late day). Includes a "Recent Activity" timeline for transaction history.
-- Digital PYQ Archive (`paper.html`): Engineered an academic hub for viewing and downloading past question papers in PDF format, automatically filtered to match the student's demographics.
-- Secure Profile Modal: Developed a Bootstrap modal for the top-right header avatar. Includes a live JavaScript image upload preview. Locked academic fields (Name, Roll No, Course, Dept) as read-only to prevent tampering, allowing only Contact details to be edited. Integrates `ui-avatars.com` as a fallback for missing profile pictures.
-- Account Security: Included a secure "Change Password" form requiring verification of the current password before updating.
+All 9 database tables live in a unified SQLite database shared cleanly between
+web routes (`web_routes.py`, `auth_routes.py`), mobile REST APIs (`api_routes.py`),
+and the scheduled notification engine (`daily_notifications.py`):
+
+1. `Book` (`book`)
+   - Columns: `id` (String(50) PK), `title` (String(100)), `author` (String(100)),
+     `course` (String(50)), `dept` (String(50)), `semester` (String(20)),
+     `available` (Integer).
+2. `Student` (`student`)
+   - Columns: `id` (String(50) PK), `name` (String(100), not null),
+     `course` (String(50), nullable), `dept` (String(50), not null),
+     `semester` (Integer, not null), `password` (String(100), not null),
+     `email` (String(120), nullable), `phone` (String(20), nullable),
+     `profile_pic_url` (String(200), nullable).
+3. `Librarian` (`librarian`)
+   - Columns: `id` (String(50) PK), `password` (String(100)). Default `'admin'`
+     account seeded idempotently on startup with Werkzeug `generate_password_hash('1234')`.
+4. `Paper` (`paper` — PYQ Repository)
+   - Columns: `id` (Integer PK), `course` (String(50)), `dept` (String(50)),
+     `semester` (String(20)), `filename` (String(100)), `year` (String(10), default `'2025'`).
+5. `IssueRecord` (`issue_record` — Circulation Ledger)
+   - Columns: `id` (Integer PK), `book_id` (FK -> `book.id`), `student_id` (FK -> `student.id`),
+     `action` (String(20): `'Issue'` or `'Return'`), `timestamp` (DateTime),
+     `due_date` (DateTime, nullable — initialized to `issue_now + 14 days` on issue),
+     `renewal_count` (Integer, default `0`), `fine_paid` (Integer, default `0`).
+6. `RenewalRequest` (`renewal_request`)
+   - Columns: `id` (Integer PK), `loan_id` (FK -> `issue_record.id`, indexed),
+     `student_id` (FK -> `student.id`, indexed), `book_id` (FK -> `book.id`, indexed),
+     `requested_days` (Integer), `current_due_date` (DateTime), `proposed_due_date` (DateTime),
+     `status` (String(20), indexed: `'pending'`, `'approved'`, `'rejected'`, `'cancelled'`),
+     `librarian_note` (String(255)), `created_at` (DateTime, indexed), `resolved_at` (DateTime).
+   - Helper: `to_dict()` returning serialized dates & status metadata.
+7. `Notification` (`notification`)
+   - Columns: `id` (Integer PK), `student_id` (FK -> `student.id`, indexed),
+     `type` (String(30): `'overdue'`, `'due'`, `'fine'`, `'issued'`, `'returned'`, `'renewed'`,
+     `'reserve'`, `'paper'`, `'book'`, `'security'`, `'notice'`, `'general'`),
+     `title` (String(150)), `body` (Text), `channel_id` (String(20): `'urgent'`|`'updates'`),
+     `meta_json` (Text JSON for rich chips, amounts, routes, `pushSent` flag),
+     `is_read` (Boolean, default `False`), `read_at` (DateTime),
+     `created_at` (DateTime, indexed), `dedup_key` (String(120), indexed).
+8. `DeviceToken` (`device_token` — Native Push Registry)
+   - Columns: `id` (Integer PK), `student_id` (FK -> `student.id`, indexed),
+     `token` (String(255), unique, indexed), `platform` (String(20), default `'android'`),
+     `is_active` (Boolean, default `True`), `created_at` (DateTime), `updated_at` (DateTime).
+9. `AuditLog` (`audit_logs`)
+   - Columns: `id` (Integer PK), `timestamp` (DateTime), `user_id` (String(50)),
+     `action` (String(100)), `ip_address` (String(50)), `details` (Text).
+
+Automatic Startup Migrations & Model Tooling:
+- `App.py` executes safe, idempotent `PRAGMA table_info(...)` inspections inside `app.app_context()`:
+  appends `student.phone`, `student.profile_pic_url`, `paper.year`, `issue_record.due_date`,
+  and `issue_record.renewal_count` when missing, backfills `due_date` (`+14 days`) on existing
+  `Issue` rows, and creates all tables/indexes via `db.create_all()`.
+- Added `TYPE_CHECKING` `__init__` signatures across all models (`models.py`) for clean IDE/type-checker support.
+- Added shared UTC/IST conversion helpers (`IST_TZ = UTC+05:30`, `_to_utc_iso()`, `_to_ist_iso()`).
 
 ================================================================================
-3. REACT NATIVE MOBILE APP (Student Companion)
+3. WEB PORTAL: LIBRARIAN & STUDENT CORE FEATURES
 ================================================================================
-- Foundation: Built with React Native and Expo (TypeScript), interfacing with the same unified SQLite database via Flask REST APIs.
-- Biometric Security: Integrated `expo-local-authentication` for FaceID/Fingerprint logins and `expo-secure-store` to encrypt the `refresh_token` vault on the device.
-- UI/UX Scaling: Migrated from deprecated `SafeAreaView` to `react-native-safe-area-context`. Engineered dynamic Greeting headers utilizing `adjustsFontSizeToFit` and `numberOfLines` for responsive, scalable text.
-- Navigation Architecture: Configured a Bottom Tab Navigator (Home, Catalog, Academics) and a Stack Navigator for nested Modals and Notifications.
-- Digital Library Pass (QR): Auto-generates a prominent `STUDENT:<ID>` QR code on the Home screen for the physical library scanner to read. Integrated `expo-clipboard` functionality.
-- Live Inventory Catalog: Built pull-to-refresh FlatLists showing the complete library catalog, complete with contextual search filters and dynamic "In Stock" or "Out of Stock" status badges.
-- Fine Tracker: Added a conditional alert banner directly on the mobile dashboard displaying pending fines.
+Authentication & Account Security (`routes/auth_routes.py`):
+- Routes: `GET /`, `GET/POST /login`, `POST /auth`, `GET /logout`, `POST /change_password`, `POST /reset_student_password`.
+- Unified `_ROLE_AUTH_CONFIG` dispatch supports both `librarian` and `student` logins using
+  case- and whitespace-insensitive ID matching (`func.lower(func.trim(id)) == uid.lower()`).
+- Uses `verify_stored_password()` to verify `scrypt:` / `pbkdf2:` hashes cleanly and auto-upgrade
+  legacy plaintext passwords to hashed credentials upon first login.
+- Librarians can access `#adminModal` (`Change Admin Password`) from both desktop (`Admin Security` button
+  in `.dashboard-header` on `lib_dash.html`) and mobile top bar; librarians can reset any student's
+  password back to their registered Roll Number (`POST /reset_student_password`).
+
+Student Portal (`stu_dash.html`, `/stu_dash`, `/update_student_profile`, `/papers`):
+- Personalized glassmorphism dashboard filtering Available Books and Digital PYQ Archives automatically
+  by the student's registered `course`, `dept`, and `semester`.
+- Currently Borrowed Books tracker showing Issue Date, Extended/Approved Due Date (`last_issue.due_date`
+  or `issue_date + 14 days`), real-time `OVERDUE` status badge, and live fine tally (`₹5/day`).
+- Recent Activity timeline (latest 5 circulation events) and Account Security password-change card.
+- Edit Profile Modal (`#profileModal`) locks Name, Roll No, Course, Dept, and Semester as read-only while
+  allowing students to update Email Address, Phone Number (Optional, accepting `\+?[0-9]{10,15}`), and
+  Profile Photo (`.jpg`/`.jpeg`/`.png`, <= 2 MB, saved via `secure_filename()` with `ui-avatars.com` fallback).
+- Unchanged saves are detected both client-side and server-side (`No changes were made.`), preventing
+  redundant `AuditLog` entries.
+
+Librarian Command Center (`lib_dash.html`, `/lib_dash`):
+- Executive summary stats cards + Chart.js bar chart comparing unique book counts across B.Tech, Diploma, and M.Tech.
+- Monthly circulation KPIs (`issues_month`, `returns_month`, `fines_month`).
+- Pending Loan Renewal Requests section supporting one-click approval (`POST /renewals/<id>/approve`) and
+  modal rejection with librarian note (`POST /renewals/<id>/reject`), updating loan `due_date` + `renewal_count`
+  and dispatching push + in-app student notifications.
+- Student Password Reset panel and **General Information** Broadcast section positioned below it:
+  - Quick Preset Chips (`Library Closed Tomorrow`, `Holiday Notice`, `Timing Update`, `General Notice`),
+    live title (`<= 100` chars) and message (`<= 500` chars) counters, confirmation dialog, batch notification
+    inserts for all students, high-priority Expo push dispatch (`ttl=2419200`), and Recent Announcements history with IST timestamps.
+
+Registration & QR Code Printing (`registration.html`, `print_qrs.html`):
+- Single Book Registration (`/add_book`) & Single Student Registration (`/add_student`), automatically
+  generating `BOOK:<id>` / `STUDENT:<id>` PNG QR codes via `_save_qr()` into `current_app.config['QR_FOLDER']`.
+- Bulk CSV Book Upload (`/bulk_upload_books`) + CSV Template download (`/download_csv_template`),
+  enforcing strict academic course rules (`Diploma`: 1-6, `B.Tech`: 1-8, `M.Tech`: 1-4) and preloading
+  existing `Book` IDs in batch, paired with real drag-and-drop (`dragenter`/`dragover`/`drop`) on `#uploadBox`.
+- Printable QR Sticker Sheets (`print_qrs.html`, `/print_qrs`) with course/dept/sem filtering, per-card copy
+  duplicator (`Qty` + `Copy`), selective print exclusion, and multi-page `@media print` pagination rules.
+
+QR Circulation Scanner & Inventory (`scanning.html`, `inventory.html`, `paper.html`):
+- Live camera QR scanner (`scanning.html`) powered by `html5-qrcode` (replaced disabled server-side OpenCV)
+  with adaptive dynamic square `qrbox` sizing (`computeQrBoxSize`), Student-first then Book scan flow,
+  audio beep (`static/sound/beep.mp3`), and interactive modals.
+- Transaction engine (`/process_transaction`): prevents duplicate holds and out-of-stock issues, warns on
+  department/course/semester mismatches with explicit Librarian Override option, calculates `₹5/day` overdue
+  fines with `Collect Payment` vs `Waive Fine` workflow, and auto-cancels pending renewal requests upon return.
+- Inventory Master (`inventory.html`, `/inventory`): searchable/filterable/sortable Books & Students tabs,
+  active borrower breakdown modal per book (properly resolving borrowers even when book search filters out
+  unrelated students), CRUD edit/delete modals using collision-safe `loop.index` IDs and `data-confirm`
+  quoting, and CSV audit report export (`/export_report`).
+- Digital Archives (`paper.html`, `/papers`): PYQ upload (`/upload_paper` with academic year metadata and
+  instant `notify_new_paper` alerts) and deletion (`/delete_paper/<id>` with physical file cleanup).
 
 ================================================================================
-4. ADMIN & LIBRARIAN PORTAL (Core Logistics)
+4. WEBSITE UX, GLOBAL FOOTER, PUBLIC PAGES & MOBILE RESPONSIVENESS
 ================================================================================
-- Statistical Dashboard (`lib_dash.html`): Live metrics displaying total physical stock, unique book titles, active students, total digital papers, monthly issue/return rates, and total fines collected.
-- Smart Registration Hub:
-  - Bulk CSV Uploads: Parses CSV files to bulk-upload books. Includes strict demographic rule validation (e.g., verifying maximum semesters for B.Tech vs Diploma, validating allowed Departments).
-  - Manual Entry: Forms to manually register a single student or book.
-  - Auto-QR Generation: Automatically builds and saves PNG QR codes to `static/qrcodes/` (formatted as `STUDENT:<ID>` or `BOOK:<ID>`) upon successful registration.
-- Hardware QR Scanning (`scanning.html`): Interfaces with the librarian's physical webcam via OpenCV/Flask (`gen_frames`), parsing QR data to dynamically determine if a scanned item is a book or a student.
-- Transaction Engine (Issue/Return Logic):
-  - Prevents double-issuing (student already holds the book) and out-of-stock issuing.
-  - Department Mismatch Warnings: Alerts the librarian if a student attempts to borrow a book registered to a different course/department.
-  - Return Fine Processing: Calculates days held vs 14-day limit. Prompts the librarian to either "Collect Payment" or "Waive Fine" if an overdue book is scanned.
-- Inventory Management (`inventory.html`): A master list tracking all active holds (showing precisely which student has which book and when it is due). Allows the librarian to manually edit student details, update book stock, or delete records entirely (which safely triggers the deletion of their corresponding physical QR image file).
-- Print QRs Module: A dedicated dashboard view preparing all valid book and student QR codes for bulk physical printing to create library ID cards and book labels.
-- Transaction Reporting: An "Export Report" feature generating a clean CSV dump of the `IssueRecord` history for administrative auditing.
-- Administrative Privileges: Ability to upload PYQ PDFs, manage the digital archive, and force-reset a student's password back to their default Roll Number.
+Shared Global Footer & Download Android App Modal (`partials/footer.html`, `footer.css`):
+- Embedded consistently at the bottom of **all 12 HTML webpages** (`login`, `stu_dash`, `lib_dash`, `inventory`,
+  `registration`, `scanning`, `paper`, `print_qrs`, `public_base`, `project_info`, `contact`, `policies`).
+- Clean 3-column TCEA navy footer bar with zero personal names or emails displayed directly on the footer bar;
+  explicitly hidden during sticker printing via `@media print` in both `footer.css` and `print_qrs.html`.
+- Interactive **Download Android App** modal (`#qrblmsAppModalBackdrop`) wired to `config.DIRECT_APK_URL`
+  (`Direct APK Download`) and `config.APP_RELEASES_URL` (`Open GitHub Releases`) plus sideload guidance.
 
+Dedicated Public Informational & Policy Pages (`public_base.html`):
+- `/project-info` (`project_info.html`): Showcases QRBLMS architecture, TCEA academic metadata (`Arnab Datta`,
+  Guide `Dr. Barnali Chowdhury`, Diploma in CST, TCEA Agartala — cleanly formatted with inline `<code>` tags),
+  feature highlights, GitHub repository link, and context-aware `Back to Portal` / `Back to Login` navigation.
+- `/contact` (`contact.html`): Displays `arnabdatta18@zohomail.in` with one-click `mailto:`, clipboard copy
+  with auto-resetting confirmation status, GitHub repository link, and TCEA Central Library Helpdesk card.
+- `/policies` (`policies.html`): Documents `#circulation` rules, `#fine-policy` (`₹5 / Day`), and `#privacy`
+  data & `DeviceToken` policies.
+- SEO support (`App.py`): Serves `/robots.txt` and updated `/sitemap.xml` indexing `/`, `/project-info`,
+  `/contact`, and `/policies`, plus Google site verification metadata in `login.html`.
 
---- NEW UPDATES TEMPLATE ---
+Web Mobile Responsiveness (`360px–768px`) & Accessibility:
+- Shared `static/js/dashboard.js` powers slide-in mobile navigation drawer, backdrop closing, `Escape` key
+  dismissal, 4.5s flash auto-dismiss, cascading Course -> Dept/Sem selectors, and loading spinners.
+- Fixed mobile vertical clipping & toast horizontal overflow on `login.html` at `360px` (`min-width: 0; width: 100%`
+  on `.custom-toast`, flex-flow stacked containers on `<= 768px`, CSS scoped under `.login-container` so
+  typography/button rules never bleed into `partials/footer.html`).
+- Fixed dropdown chevron overlap (`select.form-select` `padding-right: 2.25rem; text-overflow: ellipsis`),
+  responsive PYQ upload grid columns (`col-12 col-sm-6 col-lg-4 col-xl-2`), `.documents-grid` fluid fill,
+  `stu_dash.html` Recent Activity mobile `flex-wrap`, `.flash-msg` mobile border radius, and image `onerror`
+  fallbacks to `ui-avatars.com`.
 
-[Date]: YYYY-MM-DD
-[Feature Added]: 
-- 
-- 
-[Bugs Fixed]: 
-- 
-- 
-```
+================================================================================
+5. REACT NATIVE / EXPO MOBILE COMPANION APP (`mobile_app/`)
+================================================================================
+Architecture & Core UX (`mobile_app/App.tsx`):
+- Boot sequence renders custom 2-second **outer-ring animated splash loader** (`splash_ring.png` rotating
+  around `splash_logo.png`) while loading `PlusJakartaSans` and `JetBrainsMono` fonts and probing network
+  connectivity via `checkInternetConnectivity(1800)`.
+- When offline, renders branded `OfflineScreen.tsx` with radar pulse animation, shake feedback, and retry check
+  without clearing stored auth tokens.
+- Global providers (`ThemeProvider` + `StudentProfileProvider`) sync persisted **Dark Mode** (`@qrblms_theme_mode`,
+  animated `DarkModeSwitch.tsx` pill toggle) and live student avatar (`HeaderAvatarButton.tsx`) across all screens.
+- Navigation: Stack (`Login` <-> `MainTabs`) + custom floating bottom pill tab bar (`Home`, `Borrowed`, `Academics`)
+  with hidden header-triggered `Profile` and `Notifications` screens + notification tap deep linking to target screen.
+- **Silent Tab Switching:** Every tab tracks `hasLoadedOnceRef` so tab focus background syncs run silently
+  without re-triggering top `RefreshControl` spinners (`2s` skeletons appear on initial load only).
+
+Screen & Component Catalog:
+1. `Login.tsx`: Manual ID/password sign-in (`Remember ID`), eye visibility toggle, and Biometric login
+   (Fingerprint/Face ID via `expo-local-authentication`) exchanging `SecureStore` `refresh_token` via `POST /api/refresh`,
+   plus immediate background push token sync (`registerForPushNotificationsAsync`).
+2. `Home.tsx`: Live loan & catalog summary, one-tap copy Student ID toast (`expo-clipboard`), **Digital Gatepass QR
+   Card & Expanded Modal** featuring automatic **100% screen brightness boost (`expo-brightness`)** on open and
+   automatic brightness/system-mode restoration on modal close, unmount, or backgrounding (`AppState`), plus
+   5-item contextual catalog preview.
+3. `Borrowed.tsx`: Active vs Overdue loan cards (`₹5/day` fine alert + counter payment note), Return Book QR modal
+   (`BOOK:<id>`), interactive **Loan Renewal Request Modal** (`7d` / `14d` / custom `1–180d` with proposed due-date
+   preview and live `pending` / `approved` / `rejected` status pills), and Borrowing History with `View all` / `Show less`.
+4. `Academics.tsx`: Department- and semester-filtered PYQ archive with real-time search, in-cache Android PDF preview
+   via `expo-intent-launcher` (`android.intent.action.VIEW`), and local save/share via `expo-file-system` + `expo-sharing`.
+5. `Notifications.tsx` & `NotificationCategoryCard.tsx`: IST-grouped alerts (`Today`, `Yesterday`, `Earlier`),
+   `All` vs `Unread (N)` filter, unified Ionicons vector glyphs (`notificationIcons.ts`), 5 themed detail modal layouts
+   (`due`/`overdue`, `fine`/`security`, `issued`/`returned`/`renewed`/`reserve`, `paper`/`book`, `general`), and
+   optimistic mark-read / mark-all-read state.
+6. `Profile.tsx`: Avatar upload (`expo-image-picker` 1:1 crop, extension/MIME/2MB validation synced immediately to
+   `StudentProfileContext`), website-parity **Edit Profile Modal** (editable email + optional phone with `no-op`
+   change detection showing `'No changes made'` without calling backend), Change Password form (`>= 8` chars),
+   Dark Mode toggle card, and verified Logout flow (unregistering push token + clearing Vault).
+
+REST API Surface (`website/routes/api_routes.py`):
+- `POST /api/login` (alias keys `student_id`/`studentId`/`roll_no`/`uid`, returns JWT `access_token`, `refresh_token`, profile)
+- `POST /api/refresh`
+- `POST /api/change-password` & alias `/api/student/change_password`
+- `POST /api/student/upload-avatar` (MIME + extension + 2MB + magic-bytes + Pillow EXIF strip & 400x400 JPEG re-encode)
+- `GET /api/student/dashboard/<student_id>` & alias `/api/student/profile/<student_id>`
+- `PUT|PATCH|POST /api/student/profile/<student_id>` & `/api/student/update-profile` (no-op detection skipping redundant `AuditLog`)
+- `POST /api/student/renew-loan`
+- `GET /api/student/notifications/<student_id>` & `/api/notifications/<student_id>`
+- `POST /api/student/notifications/mark-read` & `/api/student/notifications/mark-all-read`
+- `POST /api/register-device` & `/api/register_device`
+- `POST /api/unregister-device` & `/api/unregister_device`
+- `POST /api/notifications/test-push`
+- `GET|POST /api/cron/daily-notifications` (`@limiter.exempt`)
+- `GET /api/books/catalog/<student_id>`, `GET /api/student/history/<student_id>`, `GET /api/pyq/<student_id>`
+
+Standalone Release Distribution:
+- Built installable Android APK via `eas build -p android --profile preview` (`eas.json`) integrating FCM v1
+  (`google-services.json`, `com.tcea.library`, `POST_NOTIFICATIONS` permission), published as non-prerelease
+  GitHub Release `v1.0.0` (`QRBLMS.apk`).
+
+================================================================================
+6. AUTOMATED PUSH NOTIFICATION & CRON ARCHITECTURE
+================================================================================
+Push Dispatcher (`website/notification_service.py`):
+- Sends native push notifications via Expo Push API v2 (backed by Firebase FCM v1) with:
+  - `"ttl": 2419200` (28-day offline delivery queue)
+  - `"priority": "high"`, `"sound": "default"`, `"badge": 1`
+  - Android channels: `tcea-library-alerts` & `tcea-library-urgent` (`AndroidImportance.MAX`, TCEA red icon `#E2261D`)
+  - 100-token batch chunking & automatic database deactivation (`is_active=False`) of `DeviceNotRegistered` tokens.
+- Event Triggers:
+  - Immediate circulation receipts (`notify_issue_book`, `notify_return_book`)
+  - Renewal decisions (`notify_renewal_approved`, `notify_renewal_rejected`)
+  - Targeted department/semester academic arrivals (`notify_new_paper`, `notify_new_book`)
+  - Security alerts (`notify_password_changed`) & global librarian announcements (`broadcast_general_notification`)
+  - Daily loan reminders (`build_loan_reminder_specs`): advance warnings when `0 <= days_until_due <= 2`
+    (`Due Today`, `Book Due Tomorrow`, `Due in 2 Days`) and daily overdue fine alerts (`₹5/day`).
+
+Dual-Redundancy Cron & Recovery Delivery:
+1. Primary Schedule (`.github/workflows/daily-reminders.yml`):
+   - Runs daily at **8:00 AM IST** (`'30 2 * * *'` UTC) and **9:45 AM IST** backup slot (`'15 4 * * *'` UTC) + manual `workflow_dispatch`.
+   - Posts to `/api/cron/daily-notifications` authenticated by `CRON_SECRET` (`X-Cron-Secret` header), failing loudly
+     on non-2xx HTTP status or missing `"status": "success"` JSON key, with `--retry 3 --max-time 60`.
+   - Executes `_execute_daily_notifications_core()` (`scripts/daily_notifications.py`), cleaning notifications
+     older than 30 days and dispatching deduplicated reminders (`dedup_key` + `meta_json.pushSent`) across all active loans.
+2. Dashboard Fallback Recovery (`sync_student_loan_notifications_if_past_cutoff`):
+   - Triggers when a student opens the mobile dashboard at or after **09:00 AM IST** (`cutoff_hour=9`) to recover any
+     unsent reminder for that day if the morning trigger was missed, while strictly respecting `dedup_key` + `pushSent`
+     so morning cron alerts are never duplicated.
+
+================================================================================
+7. PHASE 5 SECURITY HARDENING (`App.py`, `extensions.py`, `routes/*`)
+================================================================================
+- Proxy-Aware Rate Limiting:
+  - Configured `werkzeug.middleware.proxy_fix.ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)` so
+    PythonAnywhere reverse-proxy headers resolve real client IPs accurately.
+  - Initialized `Flask-Limiter` (`key_func=get_remote_address`, `storage_uri="memory://"`,
+    `strategy="fixed-window"`, `swallow_errors=True`) protecting `/auth` & `/login` (`10/min; 30/hr`),
+    `/api/login` (`10/min; 30/hr`), `/change_password`, `/reset_student_password`, `/api/change-password`,
+    `/api/student/renew-loan` (`5/min`), `/process_transaction`, `/renewals/*/approve`, `/renewals/*/reject` (`30/min`),
+    with `/api/cron/daily-notifications` marked `@limiter.exempt`.
+  - Clean HTTP `429` error handler returning JSON for `/api/*` & `/process_transaction`, and safe flash + validated redirect
+    (`is_safe_redirect_url`) for web forms.
+- SQL Injection & Wildcard Hardening:
+  - All ORM queries parameterized via SQLAlchemy; search filters across `web_routes.py` (`inventory`, `papers_page`,
+    `export_report`) and `api_routes.py` (`api_catalog`, `api_pyq`) escape `\`, `%`, and `_` via `escape_like_pattern()`
+    with explicit `escape="\\"`.
+  - Removed raw unfiltered SQL fallback from `api_pyq()` error handler and per-request `PRAGMA` check.
+- HTTP Security Headers & Cookies (`App.py`):
+  - Sets `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+  - Hardens `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SAMESITE = "Lax"`, and `SESSION_COOKIE_SECURE = is_production`
+    (active under `PYTHONANYWHERE_DOMAIN` or `FLASK_ENV=production`).
+- Legacy Attack Surface Removal:
+  - Removed unauthenticated OpenCV endpoints (`/video_feed`, `/toggle_camera/<action>`, `/check_scan`) and unauthenticated
+    legacy push endpoints (`/api/notifications/targeted`, `/api/notifications/broadcast`).
+
+================================================================================
+8. PERFORMANCE OPTIMIZATIONS, CODE QUALITY AUDIT & BUG FIXES
+================================================================================
+Query Optimization & Batching:
+- `daily_notifications.py`: Replaced per-loan N+1 queries (`Student`, `IssueRecord`, `dedup_key`, `DeviceToken`)
+  with batch prefetched maps before dispatching (`~0.01s` execution in verification suite).
+- `notification_service.py`: Rewrote `sync_student_loan_notifications()` to load student `Issue`/`Return` history
+  in one query and preload today's `Notification.dedup_key`s & active tokens once; avoided double dedup lookups;
+  skipped full-table 30-day `DELETE` cleanup on interactive dashboard GETs; batched `notify_new_paper`, `notify_new_book`,
+  and `ensure_initial_notifications` with `db.session.add_all()` + single commit.
+- `web_routes.py`: Collapsed 8 scalar queries in `lib_dash()` into conditional aggregates; removed N+1 loops in
+  `stu_dash()` and `inventory()` (and scoped `IssueRecord` reads to displayed books); collapsed 3 queries per
+  scan into 1 query in `process_transaction()`; prefetched book IDs in `bulk_upload_books()`.
+- `api_routes.py`: Eliminated double N+1 queries (`IssueRecord` + `RenewalRequest`) in `api_student_dashboard()`
+  and N+1 `IssueRecord` queries in `api_history()`, and reused preloaded active tokens in `api_test_push_notification()`.
+
+Code Quality Consolidation & Dead Code Removal:
+- Backend helpers: `verify_stored_password()`, `normalize_phone()`/`PHONE_REGEX`, `_ROLE_AUTH_CONFIG` (`auth_routes.py`),
+  `_save_qr()`/`_delete_qr()`, `_get_pending_renewal_or_error()`, `_handle_issue_transaction()`/`_handle_return_transaction()`.
+- Frontend consolidation: Created `website/static/js/dashboard.js` removing ~350+ lines of duplicate inline JS across
+  all 7 dashboard HTML templates.
+- Dead/Duplicate files removed across commits `fb7e0cf` and final cleanup:
+  `website/services/scanner.py`, `website/static/tcea_logo.png`, `website/static/images/tcea_large_icon_512.png`,
+  `mobile_app/assets/splash_composite.png`, `mobile_app/assets/splash-icon.png`, `mobile_app/assets/notifications/tcea_large_icon_512.png`,
+  plus removed unused `pyzbar`, `opencv-python`, and `numpy` from `website/requirements.txt` and legacy boot patches from `App.py`.
+
+Major Production & Functional Bugs Fixed Across Semester:
+- Fixed HTTP `500` on `POST /api/login` following Phase 5 security deployment (`c02767a` + installing missing
+  `Flask-Limiter` on server `.venv`, hardened JSON/form/non-dict payload parsing, `None`-password guard, `swallow_errors=True`).
+- Fixed unreachable `#adminModal` on desktop (`>= 769px`) in `lib_dash.html` by adding desktop `Admin Security` button.
+- Fixed `inventory.html` search bug showing `"Unknown Student"` when matched books were held by filtered-out borrowers,
+  replaced raw DB IDs in Bootstrap modal targets (`#editModal-{{ loop.index }}`), fixed apostrophe-breaking delete
+  confirmations via `data-confirm`, and replaced invalid CSS `border-collapse: hidden`.
+- Fixed web student portal (`stu_dash.html`) ignoring approved loan renewal `due_date` extensions.
+- Fixed `login.html` global `p`/`button` CSS bleeding into global footer modal controls and fixed mobile `360px` form clipping & toast overflow.
+- Fixed `scanning.html` `qrbox` vertical clipping inside `4:3` containers on narrow `360px` phones.
+- Fixed `_resolve_student_avatar_url` prioritizing newer web profile photos over legacy mobile `avatar_<id>.jpg`,
+  and normalized `App.py` `UPLOAD_FOLDER`/`QR_FOLDER` paths relative to `app.root_path`.
+- Fixed daily cron workflow (`daily-reminders.yml`) silent failure handling and IST notification timestamp localization.
+- Fixed GitHub Release `v1.0.0` prerelease flag so `/releases/latest/download/QRBLMS.apk` resolves cleanly in production.
+
+================================================================================
+9. VERIFICATION, TESTING & DEPLOYMENT CHECKLIST
+================================================================================
+Automated Verification Results:
+- Python compilation (`python -m py_compile` across all active `.py` files in `website/`): Passed (`exit 0`).
+- Mobile TypeScript validation (`npx tsc --noEmit` inside `mobile_app/`): Passed (`0` errors).
+- In-memory SQLite (`DATABASE_URL=sqlite:///:memory:`) Flask `test_client()` test suites:
+  - End-to-end website, route, asset reference, circulation, renewal, profile no-op, General broadcast (`ttl=2419200`),
+    daily cron & post-09:00 AM IST cutoff sync suite: Passed (`0` failures).
+  - `/api/login` & web `/login` / `/auth` hardening & malformed-payload regression suite: Passed (`0` failures).
+  - Phase 5 security hardening suite (`ProxyFix`, per-IP rate limiting `429`, cron exemption, LIKE escaping, headers, cookies): Passed.
+  - Global footer, Android App modal, `/project-info`, `/contact`, `/policies`, and print-hide rules suite: Passed.
+
+PythonAnywhere Production Deployment Checklist:
+1. Pull latest `main` in PythonAnywhere Bash console (`git pull origin main`).
+2. Activate server virtualenv and sync cleaned dependencies (`pip install -r website/requirements.txt`).
+3. Confirm environment variables (`SECRET_KEY`, `CRON_SECRET`, optional `DIRECT_APK_URL`/`APP_RELEASES_URL`,
+   `PYTHONANYWHERE_DOMAIN`) are set cleanly in WSGI/environment config.
+4. Click **Reload** in the PythonAnywhere Web tab to load updated `App.py`, routes, and static assets (`js/dashboard.js`, `css/footer.css`).
+5. Smoke test live health & endpoints:
+   - Open `https://qrblms.pythonanywhere.com/` (check footer & Download Android App modal)
+   - Verify `GET https://qrblms.pythonanywhere.com/api/cron/daily-notifications` returns HTTP 200 JSON
+   - Trigger GitHub Actions `workflow_dispatch` on `Daily Library Reminder Notifications` and verify HTTP 200 `"status": "success"`.
