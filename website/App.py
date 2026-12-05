@@ -14,6 +14,15 @@ from routes.api_routes import api_bp
 load_dotenv()
 
 _DEFAULT_SECRET_KEY = "tcea-qrblms-production-secret-key-9f3c7e1a5b2d8046c7e29a4f1b8d305c"
+_DEFAULT_DIRECT_APK_URL = (
+    "https://github.com/Arnab-Datta18/"
+    "QRBLMS-QR-based-library-management-system-_college-project/"
+    "releases/latest/download/QRBLMS.apk"
+)
+_DEFAULT_APP_RELEASES_URL = (
+    "https://github.com/Arnab-Datta18/"
+    "QRBLMS-QR-based-library-management-system-_college-project/releases"
+)
 
 def create_app(test_config=None):
     app = Flask(__name__)
@@ -30,6 +39,8 @@ def create_app(test_config=None):
     app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get("DATABASE_URL") or 'sqlite:///library.db'
     app.config['UPLOAD_FOLDER'] = 'static/uploads'
     app.config['QR_FOLDER'] = 'static/qrcodes'
+    app.config['DIRECT_APK_URL'] = os.environ.get("DIRECT_APK_URL") or _DEFAULT_DIRECT_APK_URL
+    app.config['APP_RELEASES_URL'] = os.environ.get("APP_RELEASES_URL") or _DEFAULT_APP_RELEASES_URL
 
     # Hardened session cookies (Secure enabled in production/PythonAnywhere, disabled on local HTTP dev)
     is_production = bool(

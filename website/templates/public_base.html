@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}QRBLMS | TCEA Library{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Poppins', sans-serif;
+        }
+
+        html,
+        body {
+            overflow-x: hidden;
+            width: 100%;
+            max-width: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            background-color: #212529;
+            color: #0f172a;
+            position: relative;
+        }
+
+        .app-background {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            background-image: url("{{ url_for('static', filename='college.jpg') }}");
+            background-size: cover;
+            background-position: center;
+            filter: blur(1px) brightness(1);
+            z-index: -10;
+            transform: scale(1.1);
+        }
+
+        .public-shell {
+            width: 100%;
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 24px 20px 32px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .public-navbar {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.98);
+            border-radius: 16px;
+            box-shadow: 0 12px 28px rgba(7, 27, 49, 0.16);
+            padding: 12px 18px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .public-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: #0B2C4D;
+            min-width: 0;
+        }
+
+        .public-brand img {
+            width: 38px;
+            height: 38px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
+
+        .public-brand-text {
+            font-weight: 800;
+            font-size: 1rem;
+            letter-spacing: 0.2px;
+            color: #0B2C4D;
+            line-height: 1.2;
+        }
+
+        .public-brand-sub {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        .public-nav-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .public-nav-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 44px;
+            padding: 8px 14px;
+            border-radius: 12px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            text-decoration: none;
+            color: #334155;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            transition: all 0.2s ease;
+        }
+
+        .public-nav-pill:hover,
+        .public-nav-pill.active {
+            color: #ffffff;
+            background: #0B2C4D;
+            border-color: #0B2C4D;
+        }
+
+        .btn-tcea-back {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 8px 18px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-decoration: none;
+            color: #ffffff;
+            background: linear-gradient(135deg, #E2261D, #C81E27);
+            box-shadow: 0 4px 12px rgba(226, 38, 29, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-tcea-back:hover {
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(226, 38, 29, 0.35);
+        }
+
+        .public-hero {
+            background: linear-gradient(135deg, rgba(11, 44, 77, 0.95), rgba(7, 27, 49, 0.95));
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 15px 35px rgba(7, 27, 49, 0.28);
+            color: #ffffff;
+            padding: 28px 26px;
+            margin-bottom: 24px;
+        }
+
+        .public-hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            background: rgba(226, 38, 29, 0.22);
+            color: #ffd0c9;
+            border: 1px solid rgba(226, 38, 29, 0.45);
+            margin-bottom: 10px;
+        }
+
+        .public-hero h1 {
+            margin: 0 0 8px;
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .public-hero p {
+            margin: 0;
+            font-size: 0.95rem;
+            color: #cbd5e1;
+            max-width: 720px;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 1);
+            border-radius: 16px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.16);
+            padding: 26px 24px;
+            height: 100%;
+            min-width: 0;
+        }
+
+        .section-heading {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0B2C4D;
+            margin-bottom: 16px;
+        }
+
+        .section-heading i {
+            color: #E2261D;
+        }
+
+        .info-kv-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .info-kv-item {
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .info-kv-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #64748b;
+            margin-bottom: 2px;
+        }
+
+        .info-kv-value {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        .btn-action-navy,
+        .btn-action-red {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 10px 18px;
+            border-radius: 12px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            text-decoration: none;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-action-navy {
+            background: #0B2C4D;
+            color: #ffffff;
+        }
+
+        .btn-action-navy:hover {
+            background: #071B31;
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .btn-action-red {
+            background: linear-gradient(135deg, #E2261D, #C81E27);
+            color: #ffffff;
+        }
+
+        .btn-action-red:hover {
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(226, 38, 29, 0.28);
+        }
+
+        @media (max-width: 768px) {
+            .public-shell {
+                padding: 14px 12px 24px;
+            }
+
+            .public-navbar {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 14px;
+            }
+
+            .public-nav-actions {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .public-nav-pill,
+            .btn-tcea-back,
+            .btn-action-navy,
+            .btn-action-red {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .public-hero {
+                padding: 20px 16px;
+            }
+
+            .public-hero h1 {
+                font-size: 1.4rem;
+            }
+
+            .glass-card {
+                padding: 20px 16px;
+            }
+        }
+    </style>
+    {% block extra_styles %}{% endblock %}
+</head>
+<body>
+    <div class="app-background"></div>
+
+    <div class="public-shell">
+        <header class="public-navbar">
+            <a href="{{ url_for('web.lib_dash') if session.get('role') == 'librarian' else (url_for('web.stu_dash') if session.get('role') == 'student' else url_for('auth.login')) }}" class="public-brand">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="TCEA Logo" onerror="this.style.display='none'">
+                <div>
+                    <div class="public-brand-text">QRBLMS</div>
+                    <div class="public-brand-sub">TCEA Central Library Portal</div>
+                </div>
+            </a>
+
+            <nav class="public-nav-actions" aria-label="Public Information Navigation">
+                <a href="{{ url_for('web.project_info') }}" class="public-nav-pill {% if request.endpoint == 'web.project_info' %}active{% endif %}">
+                    <i class="bi bi-info-circle"></i> Project Info
+                </a>
+                <a href="{{ url_for('web.contact_page') }}" class="public-nav-pill {% if request.endpoint == 'web.contact_page' %}active{% endif %}">
+                    <i class="bi bi-envelope"></i> Contact Us
+                </a>
+                <a href="{{ url_for('web.policies_page') }}" class="public-nav-pill {% if request.endpoint == 'web.policies_page' %}active{% endif %}">
+                    <i class="bi bi-shield-check"></i> Policies
+                </a>
+                {% if session.get('role') == 'librarian' %}
+                <a href="{{ url_for('web.lib_dash') }}" class="btn-tcea-back">
+                    <i class="bi bi-arrow-left"></i> Back to Portal
+                </a>
+                {% elif session.get('role') == 'student' %}
+                <a href="{{ url_for('web.stu_dash') }}" class="btn-tcea-back">
+                    <i class="bi bi-arrow-left"></i> Back to Portal
+                </a>
+                {% else %}
+                <a href="{{ url_for('auth.login') }}" class="btn-tcea-back">
+                    <i class="bi bi-arrow-left"></i> Back to Login
+                </a>
+                {% endif %}
+            </nav>
+        </header>
+
+        <main class="flex-grow-1">
+            {% block content %}{% endblock %}
+        </main>
+
+        {% include 'partials/footer.html' %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

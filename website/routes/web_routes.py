@@ -1075,3 +1075,18 @@ def update_student_profile():
         db.session.remove()
 
     return redirect(url_for('web.stu_dash'))
+
+
+@web_bp.route('/project-info')
+def project_info():
+    return render_template('project_info.html')
+
+
+@web_bp.route('/contact')
+def contact_page():
+    return render_template('contact.html')
+
+
+@web_bp.route('/policies')
+def policies_page():
+    return render_template('policies.html')

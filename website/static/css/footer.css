@@ -1,0 +1,345 @@
+/* QRBLMS Shared Global Footer & Android App Download Modal */
+.qrblms-site-footer,
+.qrblms-site-footer *,
+.qrblms-app-modal-backdrop,
+.qrblms-app-modal-backdrop * {
+    box-sizing: border-box;
+}
+
+.qrblms-site-footer {
+    width: 100%;
+    max-width: 100%;
+    margin-top: 36px;
+    background: rgba(11, 44, 77, 0.96);
+    color: #e2e8f0;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 30px rgba(7, 27, 49, 0.22);
+    padding: 28px 26px 20px;
+    overflow: hidden;
+}
+
+.qrblms-footer-standalone {
+    width: 100%;
+    max-width: 850px;
+    margin: 0 auto;
+}
+
+.qrblms-footer-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px;
+    width: 100%;
+}
+
+.qrblms-footer-col {
+    min-width: 0;
+}
+
+.qrblms-footer-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.qrblms-footer-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: #ffffff;
+    padding: 2px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.qrblms-footer-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.3;
+}
+
+.qrblms-footer-desc {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: #cbd5e1;
+    max-width: 420px;
+}
+
+.qrblms-footer-heading {
+    margin: 0 0 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: #ffb3a8;
+}
+
+.qrblms-footer-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.qrblms-footer-link,
+.qrblms-footer-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    width: 100%;
+    padding: 6px 8px;
+    margin-left: -8px;
+    border-radius: 10px;
+    background: transparent;
+    border: none;
+    color: #e2e8f0;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.qrblms-footer-link:hover,
+.qrblms-footer-link-btn:hover,
+.qrblms-footer-link:focus-visible,
+.qrblms-footer-link-btn:focus-visible {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.1);
+    outline: none;
+}
+
+.qrblms-footer-link i,
+.qrblms-footer-link-btn i {
+    color: #e0533c;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.qrblms-footer-bottom {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.82rem;
+    color: #cbd5e1;
+}
+
+/* --- Download Android App Modal --- */
+.qrblms-app-modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 27, 49, 0.72);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 2000;
+    padding: 16px;
+    align-items: center;
+    justify-content: center;
+}
+
+.qrblms-app-modal-backdrop.is-open {
+    display: flex;
+}
+
+.qrblms-app-modal {
+    width: 100%;
+    max-width: 480px;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 18px;
+    box-shadow: 0 24px 48px rgba(7, 27, 49, 0.35);
+    overflow: hidden;
+    animation: qrblmsModalIn 0.2s ease-out;
+}
+
+@keyframes qrblmsModalIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.qrblms-app-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px;
+    background: linear-gradient(135deg, #E2261D, #0B2C4D);
+    color: #ffffff;
+}
+
+.qrblms-app-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.qrblms-app-modal-title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.qrblms-app-modal-close {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 1.25rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.2s ease;
+}
+
+.qrblms-app-modal-close:hover,
+.qrblms-app-modal-close:focus-visible {
+    background: rgba(255, 255, 255, 0.26);
+    outline: none;
+}
+
+.qrblms-app-modal-body {
+    padding: 22px;
+}
+
+.qrblms-app-modal-subtitle {
+    margin: 0 0 18px;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: #475569;
+}
+
+.qrblms-app-modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.qrblms-app-btn-primary,
+.qrblms-app-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 18px;
+    border-radius: 12px;
+    font-size: 0.94rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.qrblms-app-btn-primary {
+    background: linear-gradient(135deg, #E2261D, #C81E27);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(226, 38, 29, 0.25);
+}
+
+.qrblms-app-btn-primary:hover {
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 20px rgba(226, 38, 29, 0.34);
+}
+
+.qrblms-app-btn-secondary {
+    background: #f1f5f9;
+    color: #0B2C4D;
+    border: 1px solid #cbd5e1;
+}
+
+.qrblms-app-btn-secondary:hover {
+    background: #e2e8f0;
+    color: #071B31;
+}
+
+.qrblms-app-tip {
+    margin: 0;
+    padding: 10px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: #475569;
+}
+
+@media (max-width: 768px) {
+    .qrblms-site-footer {
+        padding: 22px 18px 18px;
+        margin-top: 24px;
+    }
+
+    .qrblms-footer-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .qrblms-footer-link,
+    .qrblms-footer-link-btn {
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 480px) {
+    .qrblms-site-footer {
+        padding: 18px 14px 16px;
+        border-radius: 14px;
+    }
+
+    .qrblms-app-modal {
+        width: 92vw;
+        max-width: 92vw;
+        border-radius: 16px;
+    }
+
+    .qrblms-app-modal-header {
+        padding: 16px 16px;
+    }
+
+    .qrblms-app-modal-body {
+        padding: 16px;
+    }
+
+    .qrblms-app-btn-primary,
+    .qrblms-app-btn-secondary {
+        width: 100%;
+        min-height: 46px;
+    }
+}
+
+@media print {
+    .qrblms-site-footer,
+    .qrblms-app-modal-backdrop {
+        display: none !important;
+    }
+}

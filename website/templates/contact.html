@@ -1,0 +1,125 @@
+{% extends 'public_base.html' %}
+
+{% block title %}Contact Us | QRBLMS TCEA Library{% endblock %}
+
+{% block content %}
+<section class="public-hero">
+    <div class="public-hero-badge">
+        <i class="bi bi-headset"></i> Institutional Support &amp; Inquiries
+    </div>
+    <h1>Contact Us</h1>
+    <p>
+        Reach out for QRBLMS technical support, student account assistance, or Central Library circulation desk guidance at Techno College of Engineering Agartala.
+    </p>
+</section>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <section class="glass-card">
+            <h2 class="section-heading">
+                <i class="bi bi-envelope-paper-fill"></i> Developer &amp; Project Inquiries
+            </h2>
+            <p class="text-muted small mb-3">
+                For technical questions, bug reports, or feedback regarding the QRBLMS web portal and Android companion app:
+            </p>
+
+            <div class="info-kv-item mb-3">
+                <div class="info-kv-label">Inquiry Email</div>
+                <div class="info-kv-value" id="developerEmailText">arnabdatta18@zohomail.in</div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-4">
+                <a href="mailto:arnabdatta18@zohomail.in" class="btn-action-red flex-grow-1">
+                    <i class="bi bi-envelope-fill"></i> Email Support
+                </a>
+                <button type="button" id="copyEmailBtn" class="btn-action-navy flex-grow-1" onclick="copyDeveloperEmail()">
+                    <i class="bi bi-clipboard"></i> Copy Email
+                </button>
+            </div>
+            <div id="copyEmailStatus" class="small fw-semibold text-success d-none mb-3">
+                <i class="bi bi-check-circle-fill me-1"></i> Email copied to clipboard!
+            </div>
+
+            <div class="info-kv-item mb-0">
+                <div class="info-kv-label">Source Repository</div>
+                <div class="info-kv-value mb-2">GitHub Project &amp; Releases</div>
+                <a
+                    href="https://github.com/Arnab-Datta18/QRBLMS-QR-based-library-management-system-_college-project"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn-action-navy w-100"
+                >
+                    <i class="bi bi-github"></i> Open GitHub Repository
+                </a>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <section class="glass-card">
+            <h2 class="section-heading">
+                <i class="bi bi-building-check"></i> TCEA Central Library Helpdesk
+            </h2>
+            <p class="text-muted small mb-3">
+                Maheshkhola, Agartala &mdash; Please visit the Central Library circulation desk with your college ID card for in-person services:
+            </p>
+
+            <div class="info-kv-list mb-0">
+                <div class="info-kv-item">
+                    <div class="info-kv-value mb-1"><i class="bi bi-key-fill text-danger me-2"></i>Student Password Resets</div>
+                    <p class="text-muted small mb-0">
+                        Forgotten portal passwords can be reset instantly by the librarian on duty back to your registered Roll Number (Student ID).
+                    </p>
+                </div>
+                <div class="info-kv-item">
+                    <div class="info-kv-value mb-1"><i class="bi bi-qr-code text-danger me-2"></i>QR Gatepass Assistance</div>
+                    <p class="text-muted small mb-0">
+                        Present your high-brightness digital QR Gatepass from the QRBLMS Android app or your printed library QR card at the entrance and desk.
+                    </p>
+                </div>
+                <div class="info-kv-item">
+                    <div class="info-kv-value mb-1"><i class="bi bi-cash-stack text-danger me-2"></i>Overdue Fine Clearance</div>
+                    <p class="text-muted small mb-0">
+                        Overdue books and accumulated fines (&#8377;5/day) are verified and settled directly at the Central Library counter during return scanning.
+                    </p>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function copyDeveloperEmail() {
+        var email = 'arnabdatta18@zohomail.in';
+        var statusEl = document.getElementById('copyEmailStatus');
+        var btn = document.getElementById('copyEmailBtn');
+
+        function showCopied() {
+            if (statusEl) statusEl.classList.remove('d-none');
+            if (btn) btn.innerHTML = '<i class="bi bi-check2"></i> Copied!';
+            setTimeout(function() {
+                if (btn) btn.innerHTML = '<i class="bi bi-clipboard"></i> Copy Email';
+            }, 2500);
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(email).then(showCopied).catch(function() {
+                window.location.href = 'mailto:' + email;
+            });
+        } else {
+            var tempInput = document.createElement('input');
+            tempInput.value = email;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showCopied();
+            } finally {
+                document.body.removeChild(tempInput);
+            }
+        }
+    }
+</script>
+{% endblock %}

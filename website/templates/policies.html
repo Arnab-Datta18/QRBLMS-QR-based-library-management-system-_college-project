@@ -1,0 +1,107 @@
+{% extends 'public_base.html' %}
+
+{% block title %}Library Policies | QRBLMS TCEA Library{% endblock %}
+
+{% block content %}
+<section class="public-hero">
+    <div class="public-hero-badge">
+        <i class="bi bi-journal-check"></i> Institutional Guidelines
+    </div>
+    <h1>TCEA Central Library Policies</h1>
+    <p>
+        Standard operating rules governing book circulation, loan renewals, overdue fine assessment, and institutional data privacy across QRBLMS portals.
+    </p>
+</section>
+
+<div class="d-flex flex-column gap-4">
+    <section class="glass-card" id="circulation">
+        <h2 class="section-heading">
+            <i class="bi bi-arrow-left-right"></i> Circulation Rules
+        </h2>
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <div class="info-kv-item h-100">
+                    <div class="info-kv-label">Borrowing Allowance</div>
+                    <div class="info-kv-value mb-1">Up to 4 Active Books</div>
+                    <p class="text-muted small mb-0">
+                        Registered students may hold up to 4 active books concurrently for a standard 14-day circulation period from issue date.
+                    </p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="info-kv-item h-100">
+                    <div class="info-kv-label">Loan Renewals</div>
+                    <div class="info-kv-value mb-1">Max 1 Renewal (1&ndash;180 Days)</div>
+                    <p class="text-muted small mb-0">
+                        Eligible active (non-overdue) loans may request one extension via the mobile app, subject to librarian desk review and catalog demand.
+                    </p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="info-kv-item h-100">
+                    <div class="info-kv-label">Verification</div>
+                    <div class="info-kv-value mb-1">QR Gatepass Required</div>
+                    <p class="text-muted small mb-0">
+                        All issues and returns must be scanned with a valid student QR Gatepass and book QR code at the library counter.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="glass-card" id="fine-policy">
+        <h2 class="section-heading">
+            <i class="bi bi-cash-coin"></i> Overdue Fine Policy
+        </h2>
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <div class="info-kv-item h-100">
+                    <div class="info-kv-label">Fine Calculation</div>
+                    <div class="info-kv-value mb-1">&#8377;5 / Day Overdue Rate</div>
+                    <p class="text-muted small mb-0">
+                        Books held past their recorded due date accrue a daily overdue fine of &#8377;5 per late day until returned and scanned.
+                    </p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="info-kv-item h-100">
+                    <div class="info-kv-label">Automated Alerts</div>
+                    <div class="info-kv-value mb-1">Morning Push Notifications</div>
+                    <p class="text-muted small mb-0">
+                        Advance reminders (0&ndash;2 days before due date) and daily overdue alerts with current fine totals are sent at 8:00 AM IST via Expo push and in-app alerts.
+                    </p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="info-kv-item h-100">
+                    <div class="info-kv-label">Settlement</div>
+                    <div class="info-kv-value mb-1">In-Person Desk Clearance</div>
+                    <p class="text-muted small mb-0">
+                        Overdue loans cannot be renewed online; students must return the physical book and settle or obtain waiver approval at the library counter.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="glass-card" id="privacy">
+        <h2 class="section-heading">
+            <i class="bi bi-shield-check"></i> Privacy Policy
+        </h2>
+        <div class="info-kv-list mb-0">
+            <div class="info-kv-item">
+                <div class="info-kv-value mb-1">Internal Institutional Use Only</div>
+                <p class="text-muted small mb-0">
+                    Student academic records (Student ID, name, course, department, semester), optional email/phone details, and uploaded profile photos are used solely for TCEA Central Library identity verification and circulation management.
+                </p>
+            </div>
+            <div class="info-kv-item">
+                <div class="info-kv-value mb-1">Push Notification Tokens &amp; Security</div>
+                <p class="text-muted small mb-0">
+                    Expo push `DeviceToken` identifiers are stored strictly to deliver due-date alerts, circulation receipts, PYQ updates, and official librarian broadcasts. Passwords are stored hashed, and student data is never sold or shared with third-party advertisers.
+                </p>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

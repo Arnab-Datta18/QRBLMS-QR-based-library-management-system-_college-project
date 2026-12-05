@@ -1,0 +1,160 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='css/footer.css') }}">
+
+<footer class="qrblms-site-footer {% if footer_standalone %}qrblms-footer-standalone{% endif %}" aria-label="Site Footer">
+    <div class="qrblms-footer-grid">
+        <div class="qrblms-footer-col">
+            <div class="qrblms-footer-brand">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="TCEA Logo" class="qrblms-footer-logo" onerror="this.style.display='none'">
+                <h3 class="qrblms-footer-title">QRBLMS &mdash; TCEA Central Library</h3>
+            </div>
+            <p class="qrblms-footer-desc">
+                QR-based library management system for Techno College of Engineering Agartala. Streamlined circulation, digital gatepass verification, and real-time student alerts.
+            </p>
+        </div>
+
+        <div class="qrblms-footer-col">
+            <h4 class="qrblms-footer-heading">Quick Links</h4>
+            <ul class="qrblms-footer-links">
+                <li>
+                    <a href="{{ url_for('web.project_info') }}" class="qrblms-footer-link">
+                        <i class="bi bi-info-circle"></i> Project Info
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('web.contact_page') }}" class="qrblms-footer-link">
+                        <i class="bi bi-envelope"></i> Contact Us
+                    </a>
+                </li>
+                <li>
+                    <button type="button" class="qrblms-footer-link-btn" onclick="openQrblmsAppModal()">
+                        <i class="bi bi-android2"></i> Download Android App
+                    </button>
+                </li>
+                <li>
+                    <a href="https://github.com/Arnab-Datta18/QRBLMS-QR-based-library-management-system-_college-project" target="_blank" rel="noopener noreferrer" class="qrblms-footer-link">
+                        <i class="bi bi-github"></i> GitHub Repository
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+        <div class="qrblms-footer-col">
+            <h4 class="qrblms-footer-heading">Library Policies</h4>
+            <ul class="qrblms-footer-links">
+                <li>
+                    <a href="{{ url_for('web.policies_page') }}#circulation" class="qrblms-footer-link">
+                        <i class="bi bi-arrow-left-right"></i> Circulation Rules
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('web.policies_page') }}#fine-policy" class="qrblms-footer-link">
+                        <i class="bi bi-cash-coin"></i> Overdue Fine Policy
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('web.policies_page') }}#privacy" class="qrblms-footer-link">
+                        <i class="bi bi-shield-check"></i> Privacy Policy
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="qrblms-footer-bottom">
+        <span>&copy; 2026 QRBLMS &bull; Techno College of Engineering Agartala (Dept. of CST)</span>
+    </div>
+</footer>
+
+<!-- Download Android App Modal -->
+<div
+    class="qrblms-app-modal-backdrop"
+    id="qrblmsAppModalBackdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="qrblmsAppModalTitle"
+    aria-hidden="true"
+>
+    <div class="qrblms-app-modal" onclick="event.stopPropagation()">
+        <div class="qrblms-app-modal-header">
+            <div class="qrblms-app-modal-title-wrap">
+                <i class="bi bi-android2 fs-5"></i>
+                <h2 class="qrblms-app-modal-title" id="qrblmsAppModalTitle">Download QRBLMS Android App</h2>
+            </div>
+            <button
+                type="button"
+                class="qrblms-app-modal-close"
+                id="qrblmsAppModalCloseBtn"
+                aria-label="Close download dialog"
+                onclick="closeQrblmsAppModal()"
+            >&times;</button>
+        </div>
+        <div class="qrblms-app-modal-body">
+            <p class="qrblms-app-modal-subtitle">
+                Download the QRBLMS.apk package directly to your Android phone, or visit GitHub Releases for release notes and version history.
+            </p>
+            <div class="qrblms-app-modal-actions">
+                <a
+                    href="{{ config.DIRECT_APK_URL }}"
+                    class="qrblms-app-btn-primary"
+                    download
+                >
+                    <i class="bi bi-download"></i> Direct APK Download
+                </a>
+                <a
+                    href="{{ config.APP_RELEASES_URL }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="qrblms-app-btn-secondary"
+                >
+                    <i class="bi bi-box-arrow-up-right"></i> Open GitHub Releases
+                </a>
+            </div>
+            <p class="qrblms-app-tip">
+                <i class="bi bi-info-circle me-1"></i> After downloading QRBLMS.apk, open the file on your Android device and allow installation from your browser if prompted.
+            </p>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        var lastTrigger = null;
+
+        window.openQrblmsAppModal = function() {
+            var backdrop = document.getElementById('qrblmsAppModalBackdrop');
+            if (!backdrop) return;
+            lastTrigger = document.activeElement;
+            backdrop.classList.add('is-open');
+            backdrop.setAttribute('aria-hidden', 'false');
+            var closeBtn = document.getElementById('qrblmsAppModalCloseBtn');
+            if (closeBtn) closeBtn.focus();
+        };
+
+        window.closeQrblmsAppModal = function() {
+            var backdrop = document.getElementById('qrblmsAppModalBackdrop');
+            if (!backdrop || !backdrop.classList.contains('is-open')) return;
+            backdrop.classList.remove('is-open');
+            backdrop.setAttribute('aria-hidden', 'true');
+            if (lastTrigger && typeof lastTrigger.focus === 'function') {
+                lastTrigger.focus();
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var backdrop = document.getElementById('qrblmsAppModalBackdrop');
+            if (backdrop) {
+                backdrop.addEventListener('click', function(event) {
+                    if (event.target === backdrop) {
+                        window.closeQrblmsAppModal();
+                    }
+                });
+            }
+        });
+
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                window.closeQrblmsAppModal();
+            }
+        });
+    })();
+</script>
