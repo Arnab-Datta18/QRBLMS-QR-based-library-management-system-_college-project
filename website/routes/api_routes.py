@@ -5,7 +5,7 @@ import io
 import json
 import re
 from flask import Blueprint, jsonify, request, current_app
-from extensions import limiter, escape_like_pattern
+from extensions import limiter, escape_like_pattern, verify_stored_password
 from models import (
     Student, Book, IssueRecord, Paper, Notification, RenewalRequest,
     DeviceToken, db, log_audit, IST_TZ, _to_utc_iso, _to_ist_iso,
@@ -100,40 +100,51 @@ def generate_tokens(student):
 @api_bp.route('/login', methods=['POST'])
 @limiter.limit("10 per minute; 30 per hour")
 def api_login():
-    """Returns tokens and basic user profile data."""
-    data = request.get_json() or {}
-    uid = data.get('student_id')
-    pwd = data.get('password')
-    
-    if not uid or not pwd:
-        log_audit(uid, "API Login Failed", "Missing credentials in API login.")
-        return jsonify({"message": "Missing credentials"}), 400
-        
-    stu = Student.query.filter_by(id=uid).first()
-    if not stu:
-        log_audit(uid, "API Login Failed", "Invalid ID or Password in API login.")
-        return jsonify({"message": "Invalid ID or Password"}), 401
-        
-    # Check password
-    is_valid = False
-    if stu.password.startswith('scrypt:') or stu.password.startswith('pbkdf2:'):
-        is_valid = check_password_hash(stu.password, pwd)
-    else:
-        is_valid = (stu.password == pwd)
-        
-    if not is_valid:
-        log_audit(uid, "API Login Failed", "Invalid ID or Password in API login.")
-        return jsonify({"message": "Invalid ID or Password"}), 401
-        
-    access_token, refresh_token = generate_tokens(stu)
-    
-    log_audit(stu.id, "API Login Success", "Student logged in successfully via API.")
-    
-    return jsonify({
-        "access_token": access_token,
-        "refresh_token": refresh_token,
-        "student": _serialize_student_profile(stu)
-    }), 200
+    """Authenticate a student via JSON/form payload and return JWT tokens plus profile."""
+    try:
+        raw_json = request.get_json(silent=True)
+        if isinstance(raw_json, dict):
+            data = raw_json
+        elif request.form:
+            data = request.form.to_dict()
+        else:
+            data = {}
+
+        uid = ""
+        for key in ('student_id', 'studentId', 'roll_no', 'uid'):
+            val = data.get(key)
+            if val is not None and str(val).strip():
+                uid = str(val).strip()
+                break
+
+        raw_pwd = data.get('password')
+        if raw_pwd is None:
+            raw_pwd = data.get('pwd')
+        pwd = "" if raw_pwd is None else str(raw_pwd)
+
+        if not uid or not pwd:
+            log_audit(uid[:50] if uid else None, "API Login Failed", "Missing credentials in API login.")
+            return jsonify({"message": "Missing credentials"}), 400
+
+        stu = Student.query.filter(func.lower(func.trim(Student.id)) == uid.lower()).first()
+        is_valid, _ = verify_stored_password(stu.password if stu else None, pwd)
+        if not stu or not is_valid:
+            log_audit(uid[:50], "API Login Failed", "Invalid ID or Password in API login.")
+            return jsonify({"message": "Invalid ID or Password"}), 401
+
+        access_token, refresh_token = generate_tokens(stu)
+
+        log_audit(stu.id, "API Login Success", "Student logged in successfully via API.")
+
+        return jsonify({
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "student": _serialize_student_profile(stu)
+        }), 200
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("API login error")
+        return jsonify({"message": "Internal server error during login"}), 500
 
 @api_bp.route('/refresh', methods=['POST'])
 def api_refresh():

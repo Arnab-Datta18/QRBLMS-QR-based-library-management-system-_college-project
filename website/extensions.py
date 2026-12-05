@@ -1,6 +1,7 @@
 from urllib.parse import urljoin, urlparse
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from werkzeug.security import check_password_hash
 
 # Proxy-aware in-memory rate limiter (no external Redis required for PythonAnywhere)
 limiter = Limiter(
@@ -8,7 +9,23 @@ limiter = Limiter(
     storage_uri="memory://",
     strategy="fixed-window",
     default_limits=[],
+    swallow_errors=True,
 )
+
+
+def verify_stored_password(stored_password, candidate_password):
+    """Verify a candidate password against a hashed or legacy plaintext password.
+
+    Returns (is_valid, needs_hash_upgrade).
+    """
+    if not stored_password or candidate_password is None:
+        return False, False
+    candidate = str(candidate_password)
+    if not candidate:
+        return False, False
+    if stored_password.startswith(('scrypt:', 'pbkdf2:')):
+        return check_password_hash(stored_password, candidate), False
+    return (stored_password == candidate), True
 
 
 def escape_like_pattern(value):
