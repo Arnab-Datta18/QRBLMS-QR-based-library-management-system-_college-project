@@ -1,3 +1,15 @@
 User-agent: *
 Allow: /
+Allow: /project-info
+Allow: /contact
+Allow: /policies
+Disallow: /api/
+Disallow: /lib_dash
+Disallow: /stu_dash
+Disallow: /inventory
+Disallow: /registration
+Disallow: /scanning
+Disallow: /papers
+Disallow: /print_qrs
+
 Sitemap: https://qrblms.pythonanywhere.com/sitemap.xml

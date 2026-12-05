@@ -204,7 +204,7 @@ def create_app(test_config=None):
 
     @app.route('/robots.txt')
     def robots_txt():
-        return send_from_directory(app.static_folder, 'robots.txt')
+        return send_from_directory(app.static_folder, 'robots.txt', mimetype='text/plain')
 
     @app.route('/sitemap.xml')
     def sitemap_xml():
