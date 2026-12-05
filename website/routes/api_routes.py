@@ -5,6 +5,7 @@ import io
 import json
 import re
 from flask import Blueprint, jsonify, request, current_app
+from extensions import limiter, escape_like_pattern
 from models import (
     Student, Book, IssueRecord, Paper, Notification, RenewalRequest,
     DeviceToken, db, log_audit, IST_TZ, _to_utc_iso, _to_ist_iso,
@@ -97,6 +98,7 @@ def generate_tokens(student):
 # --- Section 6 PRD Endpoints ---
 
 @api_bp.route('/login', methods=['POST'])
+@limiter.limit("10 per minute; 30 per hour")
 def api_login():
     """Returns tokens and basic user profile data."""
     data = request.get_json() or {}
@@ -166,6 +168,7 @@ def api_refresh():
 
 @api_bp.route('/change-password', methods=['POST'])
 @api_bp.route('/student/change_password', methods=['POST'])
+@limiter.limit("5 per minute")
 def api_change_password():
     """Updates user password securely after verifying current password."""
     data = request.get_json() or {}
@@ -570,6 +573,7 @@ def api_update_student_profile(student_id=None):
 # --- BOOK LOAN RENEWAL REQUEST ENDPOINT ---
 
 @api_bp.route('/student/renew-loan', methods=['POST'])
+@limiter.limit("30 per minute")
 def api_renew_loan():
     """
     Submits a book loan renewal request by student for librarian approval.
@@ -1002,6 +1006,7 @@ def api_test_push_notification():
 DEFAULT_CRON_SECRET = "qrblms-library-cron-secret-2026"
 
 @api_bp.route('/cron/daily-notifications', methods=['GET', 'POST'])
+@limiter.exempt
 def api_cron_daily_notifications():
     """
     Cron trigger for automated daily library push notifications.
@@ -1050,8 +1055,19 @@ def api_catalog(student_id):
     student = Student.query.get(student_id)
     if not student:
         return jsonify({"message": "Student not found"}), 404
-        
-    books = Book.query.filter_by(dept=student.dept, semester=str(student.semester)).all()
+
+    q = (request.args.get('q') or request.args.get('search') or '').strip()
+    books_query = Book.query.filter_by(dept=student.dept, semester=str(student.semester))
+    if q:
+        escaped_q = escape_like_pattern(q)
+        like_pattern = f"%{escaped_q}%"
+        books_query = books_query.filter(
+            Book.title.ilike(like_pattern, escape="\\")
+            | Book.author.ilike(like_pattern, escape="\\")
+            | Book.id.ilike(like_pattern, escape="\\")
+        )
+
+    books = books_query.all()
     catalog = []
     for b in books:
         catalog.append({
@@ -1123,18 +1139,37 @@ def api_pyq(student_id):
 
         query = Paper.query
         if student.course:
-            query = query.filter((Paper.course == student.course) | Paper.course.ilike(f"%{student.course}%"))
+            escaped_course = escape_like_pattern(student.course)
+            query = query.filter(
+                (Paper.course == student.course)
+                | Paper.course.ilike(f"%{escaped_course}%", escape="\\")
+            )
         if student.dept:
-            query = query.filter((Paper.dept == student.dept) | Paper.dept.ilike(f"%{student.dept}%"))
+            escaped_dept = escape_like_pattern(student.dept)
+            query = query.filter(
+                (Paper.dept == student.dept)
+                | Paper.dept.ilike(f"%{escaped_dept}%", escape="\\")
+            )
 
         if sem_digits:
+            escaped_sem = escape_like_pattern(sem_digits)
             query = query.filter(
                 (Paper.semester == sem_str) |
                 (Paper.semester == sem_digits) |
-                Paper.semester.ilike(f"%{sem_digits}%")
+                Paper.semester.ilike(f"%{escaped_sem}%", escape="\\")
             )
         elif sem_str:
             query = query.filter_by(semester=sem_str)
+
+        q = (request.args.get('q') or request.args.get('search') or '').strip()
+        if q:
+            escaped_q = escape_like_pattern(q)
+            like_pattern = f"%{escaped_q}%"
+            query = query.filter(
+                Paper.filename.ilike(like_pattern, escape="\\")
+                | Paper.dept.ilike(like_pattern, escape="\\")
+                | Paper.course.ilike(like_pattern, escape="\\")
+            )
 
         papers = query.all()
         pyqs = []

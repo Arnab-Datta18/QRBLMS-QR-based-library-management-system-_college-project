@@ -1,9 +1,11 @@
 import os
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, flash, redirect, url_for, session
 from flask_cors import CORS
 from dotenv import load_dotenv
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
 from models import db, Librarian, DeviceToken
+from extensions import limiter, is_safe_redirect_url
 from routes.auth_routes import auth_bp
 from routes.web_routes import web_bp
 from routes.api_routes import api_bp
@@ -11,21 +13,42 @@ from routes.api_routes import api_bp
 # Load environment variables from .env file
 load_dotenv()
 
-def create_app():
+_DEFAULT_SECRET_KEY = "tcea-qrblms-production-secret-key-9f3c7e1a5b2d8046c7e29a4f1b8d305c"
+
+def create_app(test_config=None):
     app = Flask(__name__)
+    # Respect PythonAnywhere / reverse-proxy forwarded IP, protocol, and host headers
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     CORS(app, resources={r"/*": {"origins": "*"}})
     
     # Configure app from environment variables
-    app.secret_key = os.getenv("FLASK_SECRET_KEY", "final_project_key")
-    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///library.db'
+    app.config['SECRET_KEY'] = (
+        os.environ.get("SECRET_KEY")
+        or os.environ.get("FLASK_SECRET_KEY")
+        or _DEFAULT_SECRET_KEY
+    )
+    app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get("DATABASE_URL") or 'sqlite:///library.db'
     app.config['UPLOAD_FOLDER'] = 'static/uploads'
     app.config['QR_FOLDER'] = 'static/qrcodes'
+
+    # Hardened session cookies (Secure enabled in production/PythonAnywhere, disabled on local HTTP dev)
+    is_production = bool(
+        os.environ.get("PYTHONANYWHERE_DOMAIN")
+        or os.environ.get("FLASK_ENV", "").strip().lower() == "production"
+    )
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = "Lax"
+    app.config['SESSION_COOKIE_SECURE'] = is_production
+
+    if test_config:
+        app.config.update(test_config)
 
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['QR_FOLDER'], exist_ok=True)
 
     # Initialize extensions
     db.init_app(app)
+    limiter.init_app(app)
 
     # Register Blueprints
     app.register_blueprint(auth_bp)
@@ -148,6 +171,43 @@ def create_app():
 
     def is_api_request():
         return request.path.startswith('/api/')
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
+    @app.errorhandler(429)
+    def rate_limit_exceeded_error(e):
+        if is_api_request():
+            return jsonify({
+                "success": False,
+                "error": "Too many requests. Please wait a moment and try again.",
+            }), 429
+
+        if request.is_json or request.path == '/process_transaction':
+            return jsonify({
+                "success": False,
+                "status": "error",
+                "error": "Too many requests. Please wait a moment and try again.",
+                "message": "Too many requests. Please wait a moment and try again.",
+            }), 429
+
+        flash("Warning: Too many requests. Please wait a moment and try again.")
+        if request.referrer and is_safe_redirect_url(request.referrer, request.host_url):
+            return redirect(request.referrer)
+
+        if request.path.startswith('/reset_student_password') or request.path.startswith('/renewals/'):
+            return redirect(url_for('web.lib_dash'))
+        if request.path.startswith('/change_password'):
+            role = session.get('role')
+            if role == 'librarian':
+                return redirect(url_for('web.lib_dash'))
+            if role == 'student':
+                return redirect(url_for('web.stu_dash'))
+        return redirect(url_for('auth.login'))
 
     @app.errorhandler(400)
     def bad_request_error(e):

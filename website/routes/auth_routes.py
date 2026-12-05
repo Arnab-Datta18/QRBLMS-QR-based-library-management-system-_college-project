@@ -1,14 +1,18 @@
 from flask import Blueprint, render_template, request, redirect, session, url_for, flash
 from werkzeug.security import check_password_hash, generate_password_hash
 from models import Student, Librarian, db, log_audit
+from extensions import limiter
 
 auth_bp = Blueprint('auth', __name__)
 
 @auth_bp.route('/')
+@auth_bp.route('/login', methods=['GET'])
 def login(): 
     return render_template('login.html')
 
 @auth_bp.route('/auth', methods=['POST'])
+@auth_bp.route('/login', methods=['POST'])
+@limiter.limit("10 per minute; 30 per hour")
 def auth():
     role, uid, pwd = request.form.get('role'), request.form.get('uid'), request.form.get('pwd')
 
@@ -61,6 +65,7 @@ def auth():
     return redirect(url_for('auth.login'))
 
 @auth_bp.route('/change_password', methods=['POST'])
+@limiter.limit("5 per minute")
 def change_password():
     role = session.get('role')
     uid = session.get('uid')
@@ -110,6 +115,7 @@ def change_password():
     return redirect(url_for(redirect_page))
 
 @auth_bp.route('/reset_student_password', methods=['POST'])
+@limiter.limit("5 per minute")
 def reset_student_password():
     if session.get('role') != 'librarian':
         flash("Unauthorized access.")

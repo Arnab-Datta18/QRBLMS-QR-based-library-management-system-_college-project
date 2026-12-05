@@ -10,6 +10,7 @@ from werkzeug.security import generate_password_hash
 from models import Book, Student, Paper, IssueRecord, RenewalRequest, Notification, IST_TZ, db, log_audit
 from services.scanner import camera_manager, gen_frames
 from sqlalchemy import func
+from extensions import limiter, escape_like_pattern
 from notification_service import (
     notify_issue_book, notify_return_book, notify_new_paper, notify_new_book,
     notify_renewal_approved, notify_renewal_rejected, broadcast_general_notification
@@ -435,6 +436,7 @@ def add_student():
     return redirect(url_for('web.registration', qr_file=file_name))
 
 @web_bp.route('/process_transaction', methods=['POST'])
+@limiter.limit("30 per minute")
 def process_transaction():
     try:
         data = request.get_json()
@@ -551,6 +553,7 @@ def process_transaction():
         db.session.remove()
 
 @web_bp.route('/renewals/<int:request_id>/approve', methods=['POST'])
+@limiter.limit("30 per minute")
 def approve_renewal(request_id):
     if session.get('role') != 'librarian':
         if request.is_json:
@@ -618,6 +621,7 @@ def approve_renewal(request_id):
         db.session.remove()
 
 @web_bp.route('/renewals/<int:request_id>/reject', methods=['POST'])
+@limiter.limit("30 per minute")
 def reject_renewal(request_id):
     if session.get('role') != 'librarian':
         if request.is_json:
@@ -686,8 +690,24 @@ def inventory():
     if session.get('role') != 'librarian':
         return redirect(url_for('auth.login'))
 
-    books = Book.query.all()
-    students = Student.query.all()
+    q = (request.args.get('q') or request.args.get('search') or '').strip()
+    books_query = Book.query
+    students_query = Student.query
+    if q:
+        like_pattern = f"%{escape_like_pattern(q)}%"
+        books_query = books_query.filter(
+            Book.id.ilike(like_pattern, escape="\\")
+            | Book.title.ilike(like_pattern, escape="\\")
+            | Book.author.ilike(like_pattern, escape="\\")
+        )
+        students_query = students_query.filter(
+            Student.id.ilike(like_pattern, escape="\\")
+            | Student.name.ilike(like_pattern, escape="\\")
+            | Student.dept.ilike(like_pattern, escape="\\")
+        )
+
+    books = books_query.all()
+    students = students_query.all()
     student_map = {s.id: s.name for s in students}
     
     # N+1 Query Optimization for Inventory
@@ -853,15 +873,32 @@ def papers_page():
     role = session.get('role')
     student_id = session.get('uid')
     current_student = None
+    q = (request.args.get('q') or request.args.get('search') or '').strip()
 
     if role == 'student':
         current_student = Student.query.get(student_id)
         if current_student:
-            papers = Paper.query.filter_by(course=current_student.course, dept=current_student.dept, semester=str(current_student.semester)).all()
+            papers_query = Paper.query.filter_by(
+                course=current_student.course,
+                dept=current_student.dept,
+                semester=str(current_student.semester),
+            )
+            if q:
+                like_pattern = f"%{escape_like_pattern(q)}%"
+                papers_query = papers_query.filter(Paper.filename.ilike(like_pattern, escape="\\"))
+            papers = papers_query.all()
         else:
             papers = []
     else:
-        papers = Paper.query.all()
+        papers_query = Paper.query
+        if q:
+            like_pattern = f"%{escape_like_pattern(q)}%"
+            papers_query = papers_query.filter(
+                Paper.filename.ilike(like_pattern, escape="\\")
+                | Paper.dept.ilike(like_pattern, escape="\\")
+                | Paper.course.ilike(like_pattern, escape="\\")
+            )
+        papers = papers_query.all()
     return render_template('paper.html', papers=papers, student=current_student)
 
 @web_bp.route('/upload_paper', methods=['POST'])
@@ -926,7 +963,16 @@ def export_report():
         flash("Unauthorized access.")
         return redirect(url_for('auth.login'))
 
-    records = IssueRecord.query.order_by(IssueRecord.timestamp.desc()).all()
+    q = (request.args.get('q') or request.args.get('search') or '').strip()
+    records_query = IssueRecord.query
+    if q:
+        like_pattern = f"%{escape_like_pattern(q)}%"
+        records_query = records_query.filter(
+            IssueRecord.book_id.ilike(like_pattern, escape="\\")
+            | IssueRecord.student_id.ilike(like_pattern, escape="\\")
+            | IssueRecord.action.ilike(like_pattern, escape="\\")
+        )
+    records = records_query.order_by(IssueRecord.timestamp.desc()).all()
     si = StringIO()
     cw = csv.writer(si)
     cw.writerow(['Transaction ID', 'Book ID', 'Student ID', 'Action', 'Date and Time'])
