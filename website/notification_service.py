@@ -268,17 +268,20 @@ def build_loan_reminder_specs(canonical_sid, last_issue, book_id, b_title, today
         dedup_key = f"due_soon:{last_issue.id}:{due_date_str}:{today_str}"
         if days_until_due == 1:
             title = "⏰ Book Due Tomorrow"
+            push_channel_id = "tcea-library-alerts"
         elif days_until_due == 0:
             title = "⏰ Book Due Today"
+            push_channel_id = "tcea-library-urgent"
         else:
             title = f"⏰ Due in {days_until_due} Days"
+            push_channel_id = "tcea-library-alerts"
         body = f"Due {due_date_display} — '{b_title}'. Return or renew at desk."
         specs.append({
             "notif_type": "due",
             "title": title,
             "body": body,
             "in_app_channel": "updates",
-            "push_channel_id": "tcea-library-urgent",
+            "push_channel_id": push_channel_id,
             "meta": {
                 "dueDate": due_date_display,
                 "chipText": f"Due {due_date_display}",
@@ -344,6 +347,7 @@ def dispatch_loan_reminder_notification(
     else:
         notif = existing_notif
 
+    notif_was_created = False
     if notif is None:
         notif = create_notification(
             student_id=student_id,
@@ -355,10 +359,12 @@ def dispatch_loan_reminder_notification(
             dedup_key=dedup_key,
             skip_dedup_check=True,
         )
+        notif_was_created = notif is not None
 
     if not send_push or _is_push_already_sent(notif):
         return {
             "notif": notif,
+            "created": notif_was_created,
             "triggered": False,
             "delivered": 0,
             "push_result": None,
@@ -387,6 +393,7 @@ def dispatch_loan_reminder_notification(
 
     return {
         "notif": notif,
+        "created": notif_was_created,
         "triggered": True,
         "delivered": delivered,
         "push_result": push_res,

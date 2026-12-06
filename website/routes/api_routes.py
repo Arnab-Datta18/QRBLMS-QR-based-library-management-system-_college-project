@@ -976,13 +976,19 @@ DEFAULT_CRON_SECRET = "qrblms-library-cron-secret-2026"
 def api_cron_daily_notifications():
     """
     Cron trigger for automated daily library push notifications.
-    Supports GET for status check and POST (protected by X-Cron-Secret or Authorization Bearer)
-    to execute daily advance due reminders and overdue alerts.
+    - Unauthenticated GET returns a lightweight health status check ("status": "ok").
+    - Authenticated GET or POST (with X-Cron-Secret or Authorization Bearer matching CRON_SECRET)
+      executes the daily reminder engine and returns HTTP 200 JSON with "status": "success",
+      notifications_created, push_tickets_delivered, and summary metrics.
     """
-    if request.method == 'GET':
+    has_auth_header = (
+        'X-Cron-Secret' in request.headers
+        or 'Authorization' in request.headers
+    )
+    if request.method == 'GET' and not has_auth_header:
         return jsonify({
             "status": "ok",
-            "message": "Daily notifications cron endpoint is active. Use POST with X-Cron-Secret or Bearer token to execute.",
+            "message": "Daily notifications cron endpoint is active. Send GET or POST with X-Cron-Secret to execute.",
             "timestamp": _to_utc_iso(datetime.datetime.utcnow())
         }), 200
 
@@ -1003,9 +1009,12 @@ def api_cron_daily_notifications():
     try:
         from scripts.daily_notifications import run_daily_notifications
         summary = run_daily_notifications()
+        summary_dict = summary if isinstance(summary, dict) else {}
         return jsonify({
             "status": "success",
             "message": "Daily notifications executed successfully",
+            "notifications_created": summary_dict.get("notifications_created", 0),
+            "push_tickets_delivered": summary_dict.get("push_tickets_delivered", summary_dict.get("push_delivered_count", 0)),
             "summary": summary
         }), 200
     except Exception as e:

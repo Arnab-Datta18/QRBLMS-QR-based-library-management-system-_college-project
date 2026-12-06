@@ -19,7 +19,7 @@ if website_dir not in sys.path:
 
 from flask import has_app_context
 from App import create_app
-from models import db, Student, Book, IssueRecord, Notification, DeviceToken, IST_TZ
+from models import db, Student, Book, IssueRecord, Notification, DeviceToken, IST_TZ, log_audit
 from sqlalchemy import func
 from notification_service import (
     _format_book_title,
@@ -144,6 +144,7 @@ def _execute_daily_notifications_core():
             if _is_valid_expo_token(tok.token):
                 tokens_by_norm_sid.setdefault(tok.student_id.strip().lower(), []).append(str(tok.token).strip())
 
+    notifications_created = 0
     due_reminders_count = 0
     overdue_alerts_count = 0
     push_delivered_count = 0
@@ -166,6 +167,8 @@ def _execute_daily_notifications_core():
             existing_notif=existing_notifs.get((norm_sid, dkey)),
             preloaded_tokens=tokens_by_norm_sid.get(norm_sid, []),
         )
+        if res.get("created"):
+            notifications_created += 1
         if res["triggered"]:
             if spec["notif_type"] == "due":
                 due_reminders_count += 1
@@ -185,20 +188,32 @@ def _execute_daily_notifications_core():
     duration = (end_time - start_time).total_seconds()
     print(f"[{end_time.strftime('%Y-%m-%d %H:%M:%S')} IST] Daily notification engine run complete in {duration:.2f}s:")
     print(f"  • Unique students processed: {len(processed_students)}")
-    print(f"  • Advance due reminders sent: {due_reminders_count}")
-    print(f"  • Overdue fine alerts sent: {overdue_alerts_count}")
+    print(f"  • In-app notifications created: {notifications_created}")
+    print(f"  • Advance due reminders triggered: {due_reminders_count}")
+    print(f"  • Overdue fine alerts triggered: {overdue_alerts_count}")
     print(f"  • Expo push tickets delivered: {push_delivered_count} (skipped/deduped: {skipped_count})")
     if no_token_students:
         print(f"  • Students missing active DeviceToken: {sorted(no_token_students)}")
     if push_errors:
         print(f"  • Expo push errors: {push_errors}")
 
+    audit_details = (
+        f"students={len(processed_students)}, active_loans={len(active_loans)}, "
+        f"notifications_created={notifications_created}, "
+        f"due_reminders={due_reminders_count}, overdue_alerts={overdue_alerts_count}, "
+        f"push_tickets_delivered={push_delivered_count}, skipped={skipped_count}, "
+        f"cleaned={deleted_old or 0}, duration={round(duration, 3)}s"
+    )
+    log_audit("SYSTEM_CRON", "Daily Cron Notification Run", audit_details)
+
     return {
         "status": "success",
         "processed_students": len(processed_students),
         "active_loans": len(active_loans),
+        "notifications_created": notifications_created,
         "due_reminders_sent": due_reminders_count,
         "overdue_alerts_sent": overdue_alerts_count,
+        "push_tickets_delivered": push_delivered_count,
         "push_delivered_count": push_delivered_count,
         "skipped_count": skipped_count,
         "no_token_students": sorted(no_token_students),
