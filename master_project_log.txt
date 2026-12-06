@@ -37,6 +37,7 @@ Complete Technology Stack:
 - Push & Automation   : EAS Build (preview APK profile & production autoIncrement),
                         Firebase Cloud Messaging FCM v1 (`google-services.json`),
                         Expo Push API v2 (`https://exp.host/--/api/v2/push/send`),
+                        cron-job.org (primary 08:00 AM IST HTTP scheduler) &
                         GitHub Actions (`.github/workflows/daily-reminders.yml`)
 
 Final Cleaned Repository Directory Architecture:
@@ -200,7 +201,7 @@ QR Circulation Scanner & Inventory (`scanning.html`, `inventory.html`, `paper.ht
   instant `notify_new_paper` alerts) and deletion (`/delete_paper/<id>` with physical file cleanup).
 
 ================================================================================
-4. WEBSITE UX, GLOBAL FOOTER, PUBLIC PAGES & MOBILE RESPONSIVENESS
+4. WEBSITE UX, GLOBAL FOOTER, PUBLIC PAGES, SEO & MOBILE RESPONSIVENESS
 ================================================================================
 Shared Global Footer & Download Android App Modal (`partials/footer.html`, `footer.css`):
 - Embedded consistently at the bottom of **all 12 HTML webpages** (`login`, `stu_dash`, `lib_dash`, `inventory`,
@@ -218,8 +219,17 @@ Dedicated Public Informational & Policy Pages (`public_base.html`):
   with auto-resetting confirmation status, GitHub repository link, and TCEA Central Library Helpdesk card.
 - `/policies` (`policies.html`): Documents `#circulation` rules, `#fine-policy` (`₹5 / Day`), and `#privacy`
   data & `DeviceToken` policies.
-- SEO support (`App.py`): Serves `/robots.txt` and updated `/sitemap.xml` indexing `/`, `/project-info`,
-  `/contact`, and `/policies`, plus Google site verification metadata in `login.html`.
+
+SEO, Metadata & Crawler Optimization (`login.html`, `robots.txt`, `sitemap.xml`, `App.py`):
+- Added exact single description tag inside `<head>` of `website/templates/login.html`:
+  `<meta name="description" content="QRBLMS — Official QR-Based Library Management System web portal and Android companion app.">`
+  paired with `keywords`, `author`, and Google Search Console `google-site-verification` meta tags.
+- Configured crawler rules in `website/static/robots.txt` (`Allow` for `/`, `/project-info`, `/contact`, `/policies`;
+  `Disallow` for `/api/`, `/lib_dash`, `/stu_dash`, `/inventory`, `/registration`, `/scanning`, `/papers`,
+  `/print_qrs`; `Sitemap: https://qrblms.pythonanywhere.com/sitemap.xml`), served at `GET /robots.txt` with
+  explicit `mimetype='text/plain'` (`200 OK`) in `App.py`.
+- Updated `/sitemap.xml` indexing public routes (`/`, `/project-info`, `/contact`, `/policies`), paired with
+  Google Search Console sitemap submission and live website URL linking in the GitHub repository About panel.
 
 Web Mobile Responsiveness (`360px–768px`) & Accessibility:
 - Shared `static/js/dashboard.js` powers slide-in mobile navigation drawer, backdrop closing, `Escape` key
@@ -296,28 +306,42 @@ Standalone Release Distribution:
 ================================================================================
 Push Dispatcher (`website/notification_service.py`):
 - Sends native push notifications via Expo Push API v2 (backed by Firebase FCM v1) with:
-  - `"ttl": 2419200` (28-day offline delivery queue)
+  - `"ttl": 2419200` (28-day FCM offline delivery queue)
   - `"priority": "high"`, `"sound": "default"`, `"badge": 1`
-  - Android channels: `tcea-library-alerts` & `tcea-library-urgent` (`AndroidImportance.MAX`, TCEA red icon `#E2261D`)
-  - 100-token batch chunking & automatic database deactivation (`is_active=False`) of `DeviceNotRegistered` tokens.
+  - Android channel routing: `"tcea-library-urgent"` for urgent overdue (`today > due_date_date`) and due-today
+    (`days_until_due == 0`) alerts; `"tcea-library-alerts"` for `1–2` day advance reminders and general/receipt alerts
+    (`AndroidImportance.MAX`, TCEA red icon `#E2261D`)
+  - 100-token batch chunking & strict `DeviceToken` deactivation (`is_active=False`) triggered **only** when Expo
+    explicitly returns `"error": "DeviceNotRegistered"` (transient network/HTTP/rate errors keep tokens active).
 - Event Triggers:
   - Immediate circulation receipts (`notify_issue_book`, `notify_return_book`)
   - Renewal decisions (`notify_renewal_approved`, `notify_renewal_rejected`)
   - Targeted department/semester academic arrivals (`notify_new_paper`, `notify_new_book`)
   - Security alerts (`notify_password_changed`) & global librarian announcements (`broadcast_general_notification`)
   - Daily loan reminders (`build_loan_reminder_specs`): advance warnings when `0 <= days_until_due <= 2`
-    (`Due Today`, `Book Due Tomorrow`, `Due in 2 Days`) and daily overdue fine alerts (`₹5/day`).
+    (`Book Due Today` [`tcea-library-urgent`], `Book Due Tomorrow` [`tcea-library-alerts`], `Due in 2 Days`
+    [`tcea-library-alerts`]) and daily overdue fine alerts (`₹5/day` [`tcea-library-urgent`]).
 
-Dual-Redundancy Cron & Recovery Delivery:
-1. Primary Schedule (`.github/workflows/daily-reminders.yml`):
+Triple-Layer Cron Reliability & Audit Logging (`api_routes.py`, `daily_notifications.py`):
+- `@limiter.exempt` HTTP endpoint `/api/cron/daily-notifications`:
+  - Unauthenticated `GET` (no secret header) returns lightweight `HTTP 200 {"status": "ok"}` connectivity status check.
+  - Authenticated `POST` or `GET` via `X-Cron-Secret` (or `Authorization: Bearer <token>`) matching `CRON_SECRET`
+    executes `run_daily_notifications()` and returns `HTTP 200` JSON with `"status": "success"`,
+    `notifications_created`, `push_tickets_delivered`, and `summary` metrics (`401` on invalid/missing secret).
+- `_execute_daily_notifications_core()` (`scripts/daily_notifications.py`) cleans notifications older than 30 days,
+  dispatches deduplicated reminders (`dedup_key` + `meta_json.pushSent`), and records an `AuditLog` entry via
+  `log_audit("SYSTEM_CRON", "Daily Cron Notification Run", ...)` tracking exact student, loan, created notification,
+  push ticket, skipped, cleanup, and duration counts for database/CSV audit visibility.
+1. Primary External Scheduler (`cron-job.org`):
+   - Configured in **`Asia/Kolkata`** timezone firing a daily **`08:00 AM IST`** `POST` request with `X-Cron-Secret`
+     header and **`30s` timeout** against `https://qrblms.pythonanywhere.com/api/cron/daily-notifications`.
+2. Backup Schedule (`.github/workflows/daily-reminders.yml`):
    - Runs daily at **8:00 AM IST** (`'30 2 * * *'` UTC) and **9:45 AM IST** backup slot (`'15 4 * * *'` UTC) + manual `workflow_dispatch`.
-   - Posts to `/api/cron/daily-notifications` authenticated by `CRON_SECRET` (`X-Cron-Secret` header), failing loudly
-     on non-2xx HTTP status or missing `"status": "success"` JSON key, with `--retry 3 --max-time 60`.
-   - Executes `_execute_daily_notifications_core()` (`scripts/daily_notifications.py`), cleaning notifications
-     older than 30 days and dispatching deduplicated reminders (`dedup_key` + `meta_json.pushSent`) across all active loans.
-2. Dashboard Fallback Recovery (`sync_student_loan_notifications_if_past_cutoff`):
+   - Posts to `/api/cron/daily-notifications` with `X-Cron-Secret`, failing loudly on non-2xx HTTP status or missing
+     `"status": "success"` JSON key (`--retry 3 --max-time 60`).
+3. Dashboard Fallback Recovery (`sync_student_loan_notifications_if_past_cutoff`):
    - Triggers when a student opens the mobile dashboard at or after **09:00 AM IST** (`cutoff_hour=9`) to recover any
-     unsent reminder for that day if the morning trigger was missed, while strictly respecting `dedup_key` + `pushSent`
+     unsent reminder for that day if both morning cron layers missed, while strictly respecting `dedup_key` + `pushSent`
      so morning cron alerts are never duplicated.
 
 ================================================================================
@@ -386,6 +410,8 @@ Major Production & Functional Bugs Fixed Across Semester:
   and normalized `App.py` `UPLOAD_FOLDER`/`QR_FOLDER` paths relative to `app.root_path`.
 - Fixed daily cron workflow (`daily-reminders.yml`) silent failure handling and IST notification timestamp localization.
 - Fixed GitHub Release `v1.0.0` prerelease flag so `/releases/latest/download/QRBLMS.apk` resolves cleanly in production.
+- Hardened SEO metadata & crawler rules (`b074e73`, `1ade106`): deduplicated `<meta name="description">` in `login.html` to a single official tag and configured `robots.txt` allow/disallow crawler rules served as explicit `text/plain`.
+- Hardened external HTTP cron & offline push delivery (`e8119af`): enabled authenticated `GET`/`POST /api/cron/daily-notifications` triggers with `notifications_created` & `push_tickets_delivered` metrics, added `SYSTEM_CRON` `AuditLog` tracking, refined overdue/due-today (`tcea-library-urgent`) vs advance 1–2d (`tcea-library-alerts`) push channels, and verified selective `DeviceNotRegistered` token deactivation.
 
 ================================================================================
 9. VERIFICATION, TESTING & DEPLOYMENT CHECKLIST
@@ -399,6 +425,8 @@ Automated Verification Results:
   - `/api/login` & web `/login` / `/auth` hardening & malformed-payload regression suite: Passed (`0` failures).
   - Phase 5 security hardening suite (`ProxyFix`, per-IP rate limiting `429`, cron exemption, LIKE escaping, headers, cookies): Passed.
   - Global footer, Android App modal, `/project-info`, `/contact`, `/policies`, and print-hide rules suite: Passed.
+  - `verify_seo_robots.py` (single exact `login.html` `<meta name="description">`, `GET /robots.txt` `200` `text/plain` crawler rules, and `/sitemap.xml`): Passed.
+  - `verify_http_cron_hardening.py` (health `GET`, invalid secret `401`, authenticated `POST` & `GET /api/cron/daily-notifications` `200` `{"status": "success"}`, `SYSTEM_CRON` `AuditLog` entries, `dedup_key` idempotency, `"ttl": 2419200` / urgent vs alert channels, and selective `DeviceNotRegistered` deactivation): Passed.
 
 PythonAnywhere Production Deployment Checklist:
 1. Pull latest `main` in PythonAnywhere Bash console (`git pull origin main`).
@@ -407,6 +435,6 @@ PythonAnywhere Production Deployment Checklist:
    `PYTHONANYWHERE_DOMAIN`) are set cleanly in WSGI/environment config.
 4. Click **Reload** in the PythonAnywhere Web tab to load updated `App.py`, routes, and static assets (`js/dashboard.js`, `css/footer.css`).
 5. Smoke test live health & endpoints:
-   - Open `https://qrblms.pythonanywhere.com/` (check footer & Download Android App modal)
-   - Verify `GET https://qrblms.pythonanywhere.com/api/cron/daily-notifications` returns HTTP 200 JSON
-   - Trigger GitHub Actions `workflow_dispatch` on `Daily Library Reminder Notifications` and verify HTTP 200 `"status": "success"`.
+   - Open `https://qrblms.pythonanywhere.com/` (check footer, Download Android App modal, and `GET /robots.txt` `text/plain`)
+   - Verify unauthenticated `GET https://qrblms.pythonanywhere.com/api/cron/daily-notifications` returns `HTTP 200 {"status": "ok"}`
+   - Verify authenticated `POST https://qrblms.pythonanywhere.com/api/cron/daily-notifications` with `X-Cron-Secret` header returns `HTTP 200 {"status": "success", "notifications_created": ..., "push_tickets_delivered": ...}` (via `cron-job.org` 08:00 AM IST job or GitHub Actions `workflow_dispatch`).
